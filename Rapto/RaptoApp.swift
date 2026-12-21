@@ -67,44 +67,65 @@ final class RaptoAppDelegate: NSObject, NSApplicationDelegate {
 
 struct RaptoApp: App {
     @NSApplicationDelegateAdaptor(RaptoAppDelegate.self) private var appDelegate
-    @StateObject private var appState = AppState()
-    @StateObject private var overlayCoordinator = OverlayCoordinator()
+    // Deliberately not @StateObject: the scene body must not re-run on every AppState change.
+    // What the menu shows is observed through MenuBarModel, which publishes only real changes.
+    private let appState: AppState
+    @StateObject private var menuBar: MenuBarModel
+    @StateObject private var overlayCoordinator: OverlayCoordinator
+
     init() {
         SuperSpaceDefaults.register()
         // Created early so Sparkle's scheduled update checks start at launch
         _ = UpdaterManager.shared
+        let appState = AppState()
+        self.appState = appState
+        _menuBar = StateObject(wrappedValue: MenuBarModel(appState: appState))
+        let coordinator = OverlayCoordinator()
+        coordinator.observe(appState)
+        _overlayCoordinator = StateObject(wrappedValue: coordinator)
     }
-    
+
     var body: some Scene {
         MenuBarExtra(isInserted: Binding(
             get: { appState.isMenuBarIconVisible },
             set: { appState.menuBarIconInsertionChanged($0) }
         )) {
-            MenuBarView()
-                .environmentObject(appState)
+            MenuBarView(appState: appState, menuBar: menuBar)
                 .onAppear {
-                    appState.refreshAccessibilityPermission()
-                    appState.checkAndShowOnboardingIfNeeded()
+                    // After the menu has opened: these can touch Accessibility and may show onboarding
+                    Task { @MainActor in
+                        appState.refreshAccessibilityPermission()
+                        appState.checkAndShowOnboardingIfNeeded()
+                        menuBar.refresh()
+                    }
                 }
         } label: {
-            MenuBarStatusLabel()
-                .environmentObject(appState)
+            MenuBarStatusLabel(menuBar: menuBar)
         }
         .menuBarExtraStyle(.menu)
-        .onChange(of: appState.isOverlayVisible) { _, isVisible in
-            if isVisible {
-                overlayCoordinator.showOverlay(appState: appState)
-            } else {
-                overlayCoordinator.hideOverlay()
-            }
-        }
     }
 }
 
 @MainActor
 class OverlayCoordinator: ObservableObject {
     private var overlayController: OverlayWindowController?
-    
+    private var cancellable: AnyCancellable?
+
+    /// Shows and hides the overlay as AppState's flag changes.
+    func observe(_ appState: AppState) {
+        cancellable = appState.$isOverlayVisible
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self, weak appState] isVisible in
+                guard let self, let appState else { return }
+                if isVisible {
+                    self.showOverlay(appState: appState)
+                } else {
+                    self.hideOverlay()
+                }
+            }
+    }
+
     func showOverlay(appState: AppState) {
         guard let screen = appState.overlayScreen else {
             appState.dismissOverlay()
@@ -112,7 +133,7 @@ class OverlayCoordinator: ObservableObject {
         }
         let overlayView = OverlayView(screen: screen)
             .environmentObject(appState)
-        
+
         overlayController?.hide()
         overlayController = OverlayWindowController(contentView: overlayView)
         overlayController?.onEscape = { [weak appState] in
@@ -120,112 +141,54 @@ class OverlayCoordinator: ObservableObject {
         }
         overlayController?.show(on: screen)
     }
-    
+
     func hideOverlay() {
         overlayController?.hide()
         overlayController = nil
     }
 }
 
+/// The menu bar menu. Its content comes from `MenuBarModel.snapshot`, so it redraws only when
+/// something it shows changes; actions read AppState at the moment they run.
 struct MenuBarView: View {
-    @EnvironmentObject var appState: AppState
-    @ObservedObject private var updater = UpdaterManager.shared
-    
-    /// The active layout's template name, else the template configured for the current desktop
-    private var currentTemplateName: String {
-        let screen = appState.screenManager.activeScreen()
-        let screenID = appState.screenManager.identifier(for: screen)
-        return templateName(forScreenID: screenID, screen: screen)
-    }
-    
-    /// The active layout's template name on a screen, else the template configured for that screen's desktop
-    private func templateName(forScreenID screenID: String, screen: NSScreen) -> String {
-        // Each screen has its own current desktop, so look up this screen's Space
-        let screenSpaceID = appState.spaceID(for: screen)
-        let layoutState = appState.layoutManager.state(forScreenID: screenID)
-        if layoutState.belongsTo(spaceID: screenSpaceID), let template = layoutState.template {
-            return template.name
-        }
-        let config = appState.configuration(
-            forSpaceID: screenSpaceID,
-            screenID: screenID
-        )
-        if let templateID = config.templateID,
-           let template = appState.allTemplates.first(where: { $0.id == templateID }) {
-            return template.name
-        }
-        // No template configured - return "None" so no checkmark appears in menu
-        return "None"
-    }
-    
-    private var isMultiMonitor: Bool {
-        appState.screenManager.isMultiMonitor
-    }
-    
-    private func spaceName(forDisplayID displayID: String) -> String {
-        if let spaceID = appState.spaceManager.currentSpaceID(forDisplayID: displayID) {
-            let name = appState.spaceManager.displayName(forSpaceID: spaceID, onDisplay: displayID)
-            return name
-        }
-        return "Desktop"
-    }
-    
+    let appState: AppState
+    @ObservedObject var menuBar: MenuBarModel
+
     var body: some View {
-        if appState.windowAccessScope != .full {
+        let snapshot = menuBar.snapshot
+
+        if let warning = snapshot.accessWarningTitle {
             Button {
                 AccessibilityService.openAccessibilitySettings()
             } label: {
-                Label(appState.windowAccessScope.settingsMenuTitle, systemImage: "exclamationmark.triangle.fill")
+                Label(warning, systemImage: "exclamationmark.triangle.fill")
             }
             Divider()
         }
 
-        ForEach(appState.screenManager.allScreenInfo(), id: \.id) { screenInfo in
-            let screen = screenInfo.screen
-            let layout = appState.superLayout(for: screen)
-            let displayID = appState.screenManager.displayIdentifier(for: screen)
-            let desktop = appState.spaceBarController.desktopSummary(forDisplayID: displayID)
-                .map { "Desktop \($0.currentNumber)" } ?? spaceName(forDisplayID: displayID)
-            let title = isMultiMonitor ? "\(screenInfo.name) · \(desktop)" : desktop
-            Section(title) {
-                Picker(selection: Binding(
-                    get: { layout?.rawValue ?? "off" },
-                    set: { value in
-                        if let next = SuperLayout(rawValue: value) {
-                            appState.setSuperLayout(next, for: screen)
-                        } else {
-                            appState.turnOffTiling(for: screen)
-                        }
-                    }
-                )) {
-                    Text("Tile").tag(SuperLayout.tile.rawValue)
-                    Text("Full").tag(SuperLayout.full.rawValue)
+        ForEach(snapshot.screens) { row in
+            Section(row.title) {
+                Picker(selection: layoutBinding(screenID: row.screenID, current: row.layout)) {
+                    shortcutRow("Tile", key: snapshot.layoutKey).tag(SuperLayout.tile.rawValue)
+                    shortcutRow("Full", key: snapshot.layoutKey).tag(SuperLayout.full.rawValue)
                     Text("Off").tag("off")
                 } label: {
-                    Text("Layout: \(layout?.displayName ?? "Off")")
+                    Text("Layout: \(row.layout?.displayName ?? "Off")")
                 }
-                .disabled(appState.isPaused)
+                .disabled(snapshot.isPaused)
             }
         }
 
         Divider()
 
-        Button {
-            appState.windowSwitcher.toggle()
-        } label: {
-            let shortcut = appState.shortcutDisplayString(for: .openWindowSwitcher)
-            Text(shortcut.map { "Window Inspector (\($0))" } ?? "Window Inspector")
-        }
-        .disabled(appState.isPaused)
-
-        if let frontApp = frontmostControllableApp {
-            Toggle("Never Tile \(frontApp.name)", isOn: Binding(
-                get: { appState.ignoredApps.contains(frontApp.bundleID) },
+        if let app = snapshot.frontApp {
+            Toggle("Never Tile \(app.name)", isOn: Binding(
+                get: { app.isIgnored },
                 set: { shouldIgnore in
                     if shouldIgnore {
-                        appState.addIgnoredApp(frontApp.bundleID)
+                        appState.addIgnoredApp(app.bundleID)
                     } else {
-                        appState.removeIgnoredApp(frontApp.bundleID)
+                        appState.removeIgnoredApp(app.bundleID)
                     }
                 }
             ))
@@ -233,15 +196,18 @@ struct MenuBarView: View {
 
         Divider()
 
-        Button(appState.isPaused ? "Resume Super Space" : "Pause Super Space") {
+        Button {
             appState.isPaused.toggle()
+        } label: {
+            shortcutRow(snapshot.isPaused ? "Resume Super Space" : "Pause Super Space", key: snapshot.pauseKey)
         }
 
         Toggle("Space Dock", isOn: Binding(
-            get: { appState.showsSpaceBar },
+            get: { snapshot.showsSpaceDock },
             set: { appState.showsSpaceBar = $0 }
         ))
 
+        // ⌘, is not a global hotkey, so the menu's own key equivalent (shown natively) is its only handler
         Button("Settings...") {
             SettingsWindowController.shared.showSettings(appState: appState)
         }
@@ -255,64 +221,48 @@ struct MenuBarView: View {
         .keyboardShortcut("q")
     }
 
-    private var frontmostControllableApp: (name: String, bundleID: String)? {
-        guard let app = NSWorkspace.shared.frontmostApplication,
-              let bundleID = app.bundleIdentifier,
-              AppState.canManageAppRules(forBundleIdentifier: bundleID) else {
-            return nil
+    /// Picks the layout of the desktop on one screen; "Off" turns tiling off there.
+    private func layoutBinding(screenID: String, current: SuperLayout?) -> Binding<String> {
+        Binding(
+            get: { current?.rawValue ?? "off" },
+            set: { value in
+                guard let screen = appState.screenManager.screen(for: screenID) else { return }
+                if let next = SuperLayout(rawValue: value) {
+                    appState.setSuperLayout(next, for: screen)
+                } else {
+                    appState.turnOffTiling(for: screen)
+                }
+            }
+        )
+    }
+
+    /// A menu row with its key at the right, like a native key equivalent. It is plain text, not
+    /// `.keyboardShortcut`, so the global hotkeys stay the only handler of these keys.
+    @ViewBuilder
+    private func shortcutRow(_ title: String, key: String?) -> some View {
+        HStack {
+            Text(title)
+            if let key {
+                Spacer()
+                Text(key)
+            }
         }
-        return (name: app.localizedName ?? bundleID, bundleID: bundleID)
     }
 }
 
 /// The menu bar item: the layout of the desktop being worked on and its number, e.g. a split
-/// icon and "2" for Tile on Desktop 2. Redrawn when the desktop, display focus or layout changes.
+/// icon and "2" for Tile on Desktop 2. Its content comes from `MenuBarModel.snapshot`.
 struct MenuBarStatusLabel: View {
-    @EnvironmentObject var appState: AppState
-    @State private var refresh = 0
-
-    private var status: (symbol: String, text: String) {
-        _ = refresh
-        if !appState.hasAccessibilityPermission {
-            return ("exclamationmark.triangle.fill", "")
-        }
-        if appState.isPaused {
-            return ("pause.rectangle", "")
-        }
-        let screen = appState.screenForAction()
-        let displayID = appState.screenManager.displayIdentifier(for: screen)
-        let number = appState.spaceBarController.desktopSummary(forDisplayID: displayID)?.currentNumber
-        let symbol: String
-        switch appState.superLayout(for: screen) {
-        case .tile: symbol = "rectangle.split.1x2"
-        case .full: symbol = "rectangle.inset.filled"
-        case nil: symbol = "rectangle.dashed"
-        }
-        return (symbol, number.map(String.init) ?? "")
-    }
+    @ObservedObject var menuBar: MenuBarModel
 
     var body: some View {
-        let status = status
+        let label = menuBar.snapshot.label
         HStack(spacing: 3) {
-            Image(systemName: status.symbol)
-            if !status.text.isEmpty {
-                Text(status.text)
+            Image(systemName: label.symbol)
+            if !label.text.isEmpty {
+                Text(label.text)
                     .monospacedDigit()
             }
         }
-        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.activeSpaceDidChangeNotification)) { _ in
-            bumpSoon()
-        }
-        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)) { _ in
-            bumpSoon()
-        }
-        .onReceive(appState.objectWillChange) { _ in
-            bumpSoon()
-        }
-    }
-
-    /// The desktop list settles a moment after macOS reports the change.
-    private func bumpSoon() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { refresh &+= 1 }
     }
 }
