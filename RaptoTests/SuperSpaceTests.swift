@@ -109,3 +109,57 @@ struct SuperSpaceTests {
         #expect(slept >= 2 * 0.25)
     }
 }
+
+@Suite("Apps page lists")
+struct SuperSpaceAppListsTests {
+
+    @Test("Adding keeps the order, skips apps already listed and repeats in the input")
+    func additionsDedupe() {
+        let existing: Set<String> = ["com.apple.Spotlight"]
+        let added = SuperSpaceAppLists.additions(
+            ["com.a", "com.apple.Spotlight", "com.b", "com.a", "com.c"], to: existing
+        )
+        #expect(added == ["com.a", "com.b", "com.c"])
+    }
+
+    @Test("Blank identifiers are dropped and surrounding spaces removed")
+    func additionsTrim() {
+        let added = SuperSpaceAppLists.additions(["  com.a \n", "", "   ", "com.a"], to: [])
+        #expect(added == ["com.a"])
+    }
+
+    @Test("Adding one app that is already listed adds nothing")
+    func addingExistingIsNoOp() {
+        #expect(SuperSpaceAppLists.additions(["com.a"], to: ["com.a"]).isEmpty)
+        #expect(SuperSpaceAppLists.additions(["com.a"], to: []) == ["com.a"])
+    }
+
+    @Test("Copying from Rapto adds its apps to both lists and leaves the current apps in place")
+    func importMergesWithoutRemoving() {
+        let current: Set<String> = ["com.apple.systempreferences", "com.current"]
+        let rapto = SuperSpaceAppLists.Lists(
+            neverTile: ["com.apple.systempreferences", "com.zen", "com.zen"],
+            shortcutsOff: ["com.terminal"]
+        )
+        let neverTile = SuperSpaceAppLists.additions(rapto.neverTile, to: current)
+        let shortcutsOff = SuperSpaceAppLists.additions(rapto.shortcutsOff, to: [])
+        #expect(neverTile == ["com.zen"])
+        #expect(shortcutsOff == ["com.terminal"])
+        #expect(current.union(neverTile) == ["com.apple.systempreferences", "com.current", "com.zen"])
+    }
+
+    @Test("Rapto's lists are read from the stored keys; missing keys are empty lists")
+    func readsRaptoKeys() {
+        let store = TestDefaults(prefix: "superspace-apps")
+        defer { store.remove() }
+
+        #expect(SuperSpaceAppLists.lists(in: store.defaults).isEmpty)
+        #expect(SuperSpaceAppLists.lists(in: nil) == .empty)
+
+        store.defaults.set(["com.zen"], forKey: SuperSpaceAppLists.neverTileKey)
+        store.defaults.set(["com.terminal", "com.vim"], forKey: SuperSpaceAppLists.shortcutsOffKey)
+        let lists = SuperSpaceAppLists.lists(in: store.defaults)
+        #expect(lists == SuperSpaceAppLists.Lists(neverTile: ["com.zen"], shortcutsOff: ["com.terminal", "com.vim"]))
+        #expect(!lists.isEmpty)
+    }
+}
