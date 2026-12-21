@@ -331,7 +331,7 @@ struct DirectionalHotkeyTests {
         let issue = try #require(directions.unavailable[.focusLeft])
         let requests = keys.requests
         let message = rows.retryMessage(for: .focusLeft, key: issue.key)
-        #expect(message == "This shortcut is already used by “Halves Vertical” in Rapto.")
+        #expect(message == "This shortcut is already used by “Halves Vertical” in Super Space.")
         #expect(message == HotkeyConflictDetector.shared.blockReason(
             for: key, rowID: ownID, current: key, shortcuts: rows.shortcuts
         ))

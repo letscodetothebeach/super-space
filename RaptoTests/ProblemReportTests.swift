@@ -24,7 +24,7 @@ struct ProblemReportTests {
     @Test("The GitHub link opens the bug form with the setup filled in")
     func gitHubLink() {
         let url = ProblemReport.gitHubURL(for: details)
-        #expect(url.absoluteString.hasPrefix("https://github.com/LevkaDev/Rapto/issues/new?"))
+        #expect(url.absoluteString.hasPrefix("https://github.com/letscodetothebeach/super-space/issues/new?"))
         #expect(query(url) == [
             "template": "bug_report.yml",
             "version": "6.0 (88)",
@@ -63,7 +63,7 @@ struct ProblemReportTests {
         #expect(url.scheme == "mailto")
         #expect(url.absoluteString.hasPrefix("mailto:support@rapto.app?"))
         let fields = query(url)
-        #expect(fields["subject"] == "Rapto problem report")
+        #expect(fields["subject"] == "Super Space problem report")
         #expect(fields["body"]?.hasSuffix("---\nRapto 6.0 (88)\nmacOS 27.2\n2 displays, 4 desktops, separate Spaces on\nmode: Manual") == true)
     }
 
