@@ -16,8 +16,10 @@ the first open-source release. Earlier releases, 2.0 to 5.76, are described on
 - Add Debug-only `rapto config dump [path]` for deterministic, read-only TOML export of portable settings and directional shortcuts.
 - Add `--strict` to `mode` and `layout` with session, display and desktop checks, exact layout IDs and optional JSON results.
 - Add `rapto snapshot --json` with optional `--display <id>` to read current desktop layouts, slots, window groups and gaps in one versioned response, including while paused.
+- Add the Super Space Apps Settings page: Never Tile and Shortcuts Off lists with add, remove and a read-only copy of Rapto's lists.
 
 ### Changed
+- Show a short Super Space welcome window (Accessibility status, main keys, Done) on first launch and whenever Accessibility is missing at launch, instead of the Rapto onboarding.
 - Keep Window Flow unassigned when a shortcut edit frees its default key in an older Custom preset. Users can reassign it in Settings or reset the preset.
 
 ### Fixed

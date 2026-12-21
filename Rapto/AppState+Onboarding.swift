@@ -243,13 +243,13 @@ extension AppState {
         debugLog("AppState", " Onboarding reset for debugging")
     }
 
+    /// Super Space shows its own short welcome window instead of the onboarding above, which is
+    /// no longer shown. The window decides for itself whether this launch needs it.
     func checkAndShowOnboardingIfNeeded() {
-        if !hasCompletedOnboarding {
-            // Delay slightly to let the app fully initialize
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-                self?.isOnboardingVisible = true
-                debugLog("AppState", " Showing onboarding (first launch)")
-            }
+        // Delay slightly to let the app fully initialize, so Accessibility has been read
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self else { return }
+            SuperSpaceWelcomeWindowController.shared.showIfNeeded(appState: self)
         }
     }
 
