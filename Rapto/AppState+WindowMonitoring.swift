@@ -40,7 +40,7 @@ nonisolated struct AutoTilingAccessNoticePolicy {
     private static func reminder(_ apps: [String: String]) -> Message {
         Message(
             title: "Some windows couldn’t be arranged",
-            detail: "Rapto doesn’t have permission to manage \(appList(apps)). Auto Tiling skips these windows."
+            detail: "Super Space doesn’t have permission to manage \(appList(apps)). Auto Tiling skips these windows."
         )
     }
 
@@ -69,7 +69,7 @@ nonisolated struct AutoTilingAccessNoticePolicy {
         displayedIDs = []
         return Message(
             title: "Auto Tiling is limited",
-            detail: "Rapto arranges windows only in apps you allow. Other windows stay where they are."
+            detail: "Super Space arranges windows only in apps you allow. Other windows stay where they are."
         )
     }
 }
@@ -2008,7 +2008,7 @@ extension AppState {
 
     private func showSlotFullNotification(windowTitle: String) {
         let content = UNMutableNotificationContent()
-        content.title = "Rapto"
+        content.title = "Super Space"
         content.body = "All slots are in use. '\(windowTitle)' is not managed."
         content.sound = nil
         

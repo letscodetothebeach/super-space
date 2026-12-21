@@ -55,7 +55,7 @@ enum SettingsSearch {
         SettingsSearchEntry(
             id: "general.launchAtLogin",
             title: "Launch at Login",
-            subtitle: "Start Rapto automatically when you log in",
+            subtitle: "Start Super Space automatically when you log in",
             section: "Startup",
             tab: .general,
             keywords: ["startup", "autostart", "boot", "login"]
@@ -71,7 +71,7 @@ enum SettingsSearch {
         SettingsSearchEntry(
             id: "general.menuBarIcon",
             title: "Menu Bar Icon",
-            subtitle: "Show the Rapto icon alongside the Desktops Bar",
+            subtitle: "Show the Super Space icon alongside the Desktops Bar",
             section: "Menu Bar",
             tab: .general,
             keywords: ["status bar", "tray", "hide icon", "menubar"]
@@ -119,7 +119,7 @@ enum SettingsSearch {
         SettingsSearchEntry(
             id: "general.updates",
             title: "Software Updates",
-            subtitle: "Check for new Rapto versions automatically or manually",
+            subtitle: "Check for new Super Space versions automatically or manually",
             section: "Updates",
             tab: .general,
             keywords: ["update", "upgrade", "sparkle", "version"]
@@ -201,7 +201,7 @@ enum SettingsSearch {
         SettingsSearchEntry(
             id: "appearance.theme",
             title: "Settings Window Theme",
-            subtitle: "System, Light or Dark appearance for Rapto Settings",
+            subtitle: "System, Light or Dark appearance for Super Space Settings",
             section: "Theme",
             tab: .appearance,
             keywords: ["dark mode", "light mode", "theme", "appearance"]
@@ -234,7 +234,7 @@ enum SettingsSearch {
         SettingsSearchEntry(
             id: "apps.ignoredApps",
             title: "Ignored Apps",
-            subtitle: "Applications Rapto never tiles, snaps or manages",
+            subtitle: "Applications Super Space never tiles, snaps or manages",
             section: "Ignored Apps",
             tab: .apps,
             keywords: ["ignore", "exclude", "skip", "blacklist", "untiled", "leave alone", "app"]
@@ -242,7 +242,7 @@ enum SettingsSearch {
         SettingsSearchEntry(
             id: "apps.passthroughApps",
             title: "Passthrough Apps (Pause Shortcuts)",
-            subtitle: "Disable Rapto's keyboard shortcuts while terminals, Vim, VMs or games are focused",
+            subtitle: "Disable Super Space's keyboard shortcuts while terminals, Vim, VMs or games are focused",
             section: "Passthrough Apps",
             tab: .apps,
             keywords: ["passthrough", "pause", "disable shortcuts", "hotkeys", "vim", "terminal", "iterm", "ghostty", "kitty", "warp", "vm", "parallels", "game"]
@@ -250,7 +250,7 @@ enum SettingsSearch {
 
         SettingsSearchEntry(
             id: "shortcuts.presets",
-            title: "Shortcut Style (Rapto vs Vim Style)",
+            title: "Shortcut Style (Super Space vs Vim Style)",
             subtitle: "Switch between ⌃⌥ + Arrows and ⌥ + H/J/K/L, or customize any key",
             section: "Shortcut Style",
             tab: .shortcuts,
@@ -292,7 +292,7 @@ enum SettingsSearch {
         SettingsSearchEntry(
             id: "whatsNew.notes",
             title: "What's New & Release Notes",
-            subtitle: "See what changed in each Rapto update",
+            subtitle: "See what changed in each Super Space update",
             section: "What's New",
             tab: .whatsNew,
             keywords: ["changelog", "release notes", "whats new", "version history"]
@@ -300,7 +300,7 @@ enum SettingsSearch {
         SettingsSearchEntry(
             id: "about.openSource",
             title: "Source Code & GitHub",
-            subtitle: "Rapto is free and open source: read the code or star it on GitHub",
+            subtitle: "Super Space is free and open source: read the code or star it on GitHub",
             section: "Open Source",
             tab: .about,
             keywords: ["open source", "github", "source", "code", "star", "license", "contribute", "repository", "acknowledgements", "credits", "third party", "gpl"]
@@ -316,7 +316,7 @@ enum SettingsSearch {
         SettingsSearchEntry(
             id: "about.troubleshooting",
             title: "Debug Logging & Log Folder",
-            subtitle: "Record diagnostic logs in ~/Library/Logs/Rapto to troubleshoot issues",
+            subtitle: "Record diagnostic logs in ~/Library/Logs/Super Space to troubleshoot issues",
             section: "Troubleshooting",
             tab: .about,
             keywords: ["debug", "log", "logs", "bug", "troubleshooting", "diagnostics"]

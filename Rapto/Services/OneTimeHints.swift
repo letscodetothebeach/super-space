@@ -226,7 +226,7 @@ enum OneTimeHintCopy {
     nonisolated static let autoTilingSnapBack = HintCardContent(
         icon: "wand.and.stars",
         title: "Auto-tiling Keeps Windows in Place",
-        detail: "Drag onto another window to swap, or pause Rapto from the menu bar"
+        detail: "Drag onto another window to swap, or pause Super Space from the menu bar"
     )
 
     nonisolated static let notchDesktopsBar = HintCardContent(
@@ -256,7 +256,7 @@ enum OneTimeHintCopy {
     nonisolated static let workspacesTip = HintCardContent(
         icon: "square.stack.3d.up",
         title: "Save This Setup as a Workspace",
-        detail: "Open the Rapto menu → Workspaces to reopen these apps in one click"
+        detail: "Open the Super Space menu → Workspaces to reopen these apps in one click"
     )
 
     nonisolated static func groupBadge(enableScroll: Bool, cycleShortcut: String?) -> HintCardContent {

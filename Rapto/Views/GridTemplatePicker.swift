@@ -111,7 +111,7 @@ struct GridTemplatePicker<TrailingContent: View>: View {
         .alert("Couldn’t Delete Layout", isPresented: $deleteFailed) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Rapto couldn’t save the change. The layout is still available.")
+            Text("Super Space couldn’t save the change. The layout is still available.")
         }
         .sheet(item: $renamingTemplate) { template in
             RenameTemplateSheet(

@@ -62,7 +62,7 @@ final class FileLogger {
     private init() {
         allowsFileWriting = Self.allowsFileLogging()
         let libraryPath = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first!
-        logDirectory = libraryPath.appendingPathComponent("Logs/Rapto", isDirectory: true)
+        logDirectory = libraryPath.appendingPathComponent("Logs/Super Space", isDirectory: true)
         logFilePath = logDirectory.appendingPathComponent("debug.log")
         
         if allowsFileWriting {

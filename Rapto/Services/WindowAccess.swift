@@ -16,9 +16,9 @@ nonisolated enum WindowAccessScope: Equatable, Sendable {
 
     var explanation: String {
         switch self {
-        case .denied: "Open System Settings → Privacy & Security → System & App Protection Override. For full functionality, add Rapto and select “Override System Protections”. This gives Rapto full control of your Mac."
-        case .limited: "Rapto can arrange windows only in apps you allow. It can’t switch desktops."
-        case .full: "Rapto can manage windows in all apps."
+        case .denied: "Open System Settings → Privacy & Security → System & App Protection Override. For full functionality, add Super Space and select “Override System Protections”. This gives Super Space full control of your Mac."
+        case .limited: "Super Space can arrange windows only in apps you allow. It can’t switch desktops."
+        case .full: "Super Space can manage windows in all apps."
         }
     }
 
@@ -72,7 +72,7 @@ nonisolated struct DesktopDragAccess {
         // Even a stay-on-desktop drag needs a system shortcut to carry the window.
         guard scope == .full else { return scope.explanation }
         guard targetAllowed else {
-            return "Rapto can’t control this window. Check System & App Protection Override."
+            return "Super Space can’t control this window. Check System & App Protection Override."
         }
         return nil
     }
@@ -187,7 +187,7 @@ nonisolated enum WindowAccess {
         if probe.canControl(AppBundleLookup.bundleIdentifier(for: app), request: true) { return nil }
         if !probe.trusted() { return WindowAccessScope.denied.explanation }
         let name = app.localizedName ?? "this app"
-        return "Rapto needs permission to control \(name). Allow access in System & App Protection Override, then try again."
+        return "Super Space needs permission to control \(name). Allow access in System & App Protection Override, then try again."
     }
 }
 

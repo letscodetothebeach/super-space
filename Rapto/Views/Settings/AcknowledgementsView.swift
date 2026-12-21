@@ -30,7 +30,7 @@ struct AcknowledgementsView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: AppSpacing.md) {
-                    Text("Rapto includes or is based on the following work. Thank you to its authors.")
+                    Text("Super Space is a fork of Rapto and includes the following work. Thank you to its authors.")
                         .foregroundStyle(.neuTextSecondary)
 
                     ForEach(Array(notices.enumerated()), id: \.offset) { _, block in

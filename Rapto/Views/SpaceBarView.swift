@@ -92,7 +92,7 @@ struct SpaceBarView: View {
                         controller.handleAccessibilityWarningTap(displayID: displayID)
                     }
                     .help(WindowAccess.usesScopedPermissions ? WindowAccessScope.denied.explanation :
-                          "Accessibility is turned off — Rapto can't move windows. Click for details.")
+                          "Accessibility is turned off — Super Space can't move windows. Click for details.")
                     .accessibilityLabel(WindowAccess.usesScopedPermissions ? "No access" : "Accessibility is turned off")
             }
 
@@ -117,7 +117,7 @@ struct SpaceBarView: View {
         let isActive = controller.isWindowFlowOpen
         let isHovered = isHoveringFlowButton && !controller.isPaused
         let tooltip: String = controller.isPaused
-            ? "Rapto is paused — right-click to resume"
+            ? "Super Space is paused — right-click to resume"
             : (controller.windowFlowShortcut.map { "Window Flow (\($0))" } ?? "Window Flow")
         return WindowFlowBarIcon(
             color: isActive ? currentDesktopColor : ink,
@@ -181,7 +181,7 @@ struct SpaceBarView: View {
                     )
                 }
             )
-            .help(controller.isPaused ? "Rapto is paused — right-click to resume" : "Add a desktop. Drop an app here to move its window to a new desktop.")
+            .help(controller.isPaused ? "Super Space is paused — right-click to resume" : "Add a desktop. Drop an app here to move its window to a new desktop.")
             .accessibilityLabel("Add desktop")
             .accessibilityAddTraits(.isButton)
     }

@@ -495,9 +495,9 @@ private struct AccessibilityWarningBanner: View {
                 .font(.title3)
                 .foregroundStyle(.neuWarning)
             VStack(alignment: .leading, spacing: 4) {
-                Text("Rapto can't move windows: Accessibility is turned off")
+                Text("Super Space can't move windows: Accessibility is turned off")
                     .font(.body.weight(.semibold))
-                Text("Turn on Rapto in System Settings → Privacy & Security → Accessibility. This message disappears automatically once permission is granted.")
+                Text("Turn on Super Space in System Settings → Privacy & Security → Accessibility. This message disappears automatically once permission is granted.")
                     .font(.caption)
                     .foregroundStyle(.neuTextSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -530,7 +530,7 @@ struct MacTilingWarning: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(MacOSTiling.headline(for: enabled))
                             .font(.body.weight(.semibold))
-                        Text("When macOS and Rapto both place a window, it jumps around. \(MacOSTiling.instructions(for: enabled))")
+                        Text("When macOS and Super Space both place a window, it jumps around. \(MacOSTiling.instructions(for: enabled))")
                             .font(.caption)
                             .foregroundStyle(.neuTextSecondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -1230,7 +1230,7 @@ extension HotkeyConflictDetector {
     /// Rendering a warning must not try to register the shortcut again.
     static func raptoConflictMessage(for binding: HotkeyBinding, rowID: String, in shortcuts: [RaptoShortcut]) -> String? {
         guard let other = raptoConflict(for: binding, rowID: rowID, in: shortcuts) else { return nil }
-        return "This shortcut is already used by “\(other.name)” in Rapto."
+        return "This shortcut is already used by “\(other.name)” in Super Space."
     }
 
     /// Why `binding` can't go to the row `rowID`, nil when it can. `current` is the row's own shortcut:
@@ -1725,7 +1725,7 @@ struct AboutSettingsView: View {
                 .fontWeight(.bold)
                 .padding(.bottom, 24)
 
-            SettingsSection("Rapto", icon: "square.grid.3x3") {
+            SettingsSection("Super Space", icon: "square.grid.3x3") {
                 HStack(spacing: 20) {
                     if let appIcon = NSImage(named: NSImage.applicationIconName) {
                         Image(nsImage: appIcon)
@@ -1738,7 +1738,7 @@ struct AboutSettingsView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Rapto")
+                        Text("Super Space")
                             .font(.title)
                             .fontWeight(.semibold)
 
@@ -1746,7 +1746,7 @@ struct AboutSettingsView: View {
                             .font(.subheadline)
                             .foregroundStyle(.neuTextSecondary)
 
-                        Text("An ultimate macOS tiling window manager")
+                        Text("Simple tiling for every desktop and display. Based on Rapto.")
                             .font(.body)
                             .foregroundStyle(.neuTextSecondary)
                     }
@@ -1755,7 +1755,7 @@ struct AboutSettingsView: View {
             }
 
             SettingsSection("Open Source", icon: "chevron.left.forwardslash.chevron.right") {
-                SettingsRow("Source Code", subtitle: "Rapto is free and open source") {
+                SettingsRow("Source Code", subtitle: "Super Space is free software (GPL-3), a fork of Rapto") {
                     Button {
                         NSWorkspace.shared.open(Self.repositoryURL)
                     } label: {
@@ -1769,21 +1769,7 @@ struct AboutSettingsView: View {
 
                 Divider()
 
-                SettingsRow("Like Rapto?", subtitle: "A star helps other people find it") {
-                    Button {
-                        NSWorkspace.shared.open(Self.repositoryURL)
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "star")
-                            Text("Star on GitHub")
-                        }
-                    }
-                    .buttonStyle(.neu)
-                }
-
-                Divider()
-
-                SettingsRow("Acknowledgements", subtitle: "The work Rapto builds on, and its license") {
+                SettingsRow("Acknowledgements", subtitle: "Rapto and the other work Super Space builds on, and the license") {
                     Button("Show") {
                         showingAcknowledgements = true
                     }
@@ -1799,10 +1785,6 @@ struct AboutSettingsView: View {
                         }
                         .buttonStyle(.neu)
 
-                        Button("By Email") {
-                            NSWorkspace.shared.open(ProblemReport.mailURL(for: appState.problemReportDetails))
-                        }
-                        .buttonStyle(.neu)
                     }
                 }
 
@@ -1901,7 +1883,7 @@ struct AboutSettingsView: View {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
     }
 
-    private static let repositoryURL = URL(string: "https://github.com/LevkaDev/Rapto")!
+    private static let repositoryURL = URL(string: "https://github.com/letscodetothebeach/super-space")!
 }
 
 // MARK: - What's New Settings
@@ -2003,7 +1985,7 @@ class SettingsWindowController: NSObject, NSWindowDelegate {
         hostingController = controller
 
         let newWindow = NSWindow(contentViewController: controller)
-        newWindow.title = "Rapto Settings"
+        newWindow.title = "Super Space Settings"
         newWindow.styleMask = [.titled, .closable, .miniaturizable, .resizable]
         newWindow.setContentSize(NSSize(width: 780, height: 580))
         newWindow.minSize = NSSize(width: 720, height: 520)

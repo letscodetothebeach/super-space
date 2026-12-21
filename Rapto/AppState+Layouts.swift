@@ -412,7 +412,7 @@ extension AppState {
 
     nonisolated static let accessibilityOffMessage =
         WindowAccess.usesScopedPermissions ? WindowAccessScope.denied.explanation :
-        "Rapto can't move windows: Accessibility is turned off. Turn on Rapto in System Settings → Privacy & Security → Accessibility."
+        "Super Space can't move windows: Accessibility is turned off. Turn on Super Space in System Settings → Privacy & Security → Accessibility."
 
     nonisolated static let autoTilingOverlayNotice =
         "Auto-tiling arranges this desktop automatically. Switch to Manual to pick a layout."

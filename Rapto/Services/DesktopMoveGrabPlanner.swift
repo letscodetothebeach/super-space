@@ -913,7 +913,7 @@ nonisolated enum DesktopMoveGrabPlanner {
         return "Couldn't move \(name.isEmpty ? "this app" : name)"
     }
 
-    static let teachPromptDetail = "Drag its window a little once — Rapto will remember it from then on"
+    static let teachPromptDetail = "Drag its window a little once — Super Space will remember it from then on"
 
     static func learnedConfirmationTitle(appName: String) -> String {
         let name = appName.trimmingCharacters(in: .whitespacesAndNewlines)

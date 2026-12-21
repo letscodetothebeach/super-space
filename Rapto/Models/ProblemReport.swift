@@ -25,7 +25,7 @@ nonisolated enum ProblemReport {
     /// The bug report form of the repository. The parameter names are the field ids in
     /// `.github/ISSUE_TEMPLATE/bug_report.yml`; keep the two in step.
     static func gitHubURL(for details: Details) -> URL {
-        var components = URLComponents(string: "https://github.com/LevkaDev/Rapto/issues/new")!
+        var components = URLComponents(string: "https://github.com/letscodetothebeach/super-space/issues/new")!
         var items = [
             URLQueryItem(name: "template", value: "bug_report.yml"),
             URLQueryItem(name: "version", value: versionText(details)),
@@ -45,7 +45,7 @@ nonisolated enum ProblemReport {
         components.scheme = "mailto"
         components.path = supportAddress
         components.queryItems = [
-            URLQueryItem(name: "subject", value: "Rapto problem report"),
+            URLQueryItem(name: "subject", value: "Super Space problem report"),
             URLQueryItem(name: "body", value: mailBody(for: details)),
         ]
         return components.url!
