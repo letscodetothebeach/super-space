@@ -29,6 +29,9 @@ enum SuperSpaceDefaults {
             "hasCompletedOnboarding": true,
             "hasCompletedSetupGuide": true,
             "showsHints": false,
+            // The Super Space shortcuts (HotkeyPreset.superSpace); tests use their own defaults and keep Rapto's.
+            "hotkeyPresetType": HotkeyPresetType.superSpace.rawValue,
+            "hotkeyBasePresetType": HotkeyPresetType.superSpace.rawValue,
             desktopAnimationKey: DesktopSwitchAnimation.normal.rawValue
         ])
     }

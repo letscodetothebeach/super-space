@@ -275,6 +275,7 @@ nonisolated struct HotkeyBinding: Codable, Hashable {
 // MARK: - Hotkey Preset Type
 
 enum HotkeyPresetType: String, CaseIterable, Codable, Identifiable {
+    case superSpace = "Super Space"
     case rapto = "Rapto"
     case vimStyle = "Vim Style"
     case custom = "Custom"
@@ -295,7 +296,7 @@ struct HotkeyPreset: Codable {
     private static let digitKeyCodes: [UInt32] = [0x12, 0x13, 0x14, 0x15, 0x17, 0x16, 0x1A, 0x1C, 0x19]
     
     /// Super Space default shortcuts. Few on purpose: focus, swap, layout, inspector, desktops.
-    static let rapto: HotkeyPreset = {
+    static let superSpace: HotkeyPreset = {
         let optShift = UInt32(optionKey | shiftKey)
         let ctrlShift = UInt32(controlKey | shiftKey)
         let ctrlOpt = UInt32(controlKey | optionKey)
@@ -326,6 +327,83 @@ struct HotkeyPreset: Codable {
             bindings[action] = HotkeyBinding(keyCode: keyCode, modifiers: ctrlOpt)
         }
 
+        return HotkeyPreset(type: .superSpace, bindings: bindings)
+    }()
+
+    /// Rapto default preset (Ctrl+Option + arrows)
+    static let rapto: HotkeyPreset = {
+        let ctrlOpt = UInt32(controlKey | optionKey)
+        let ctrlShift = UInt32(controlKey | shiftKey)
+        let ctrlOptCmd = UInt32(controlKey | optionKey | cmdKey)
+        
+        var bindings: [HotkeyAction: HotkeyBinding] = [:]
+        
+        // Focus: Ctrl+Option + arrows
+        bindings[.focusLeft] = HotkeyBinding(keyCode: 0x7B, modifiers: ctrlOpt)   // Ctrl+Opt+←
+        bindings[.focusDown] = HotkeyBinding(keyCode: 0x7D, modifiers: ctrlOpt)   // Ctrl+Opt+↓
+        bindings[.focusUp] = HotkeyBinding(keyCode: 0x7E, modifiers: ctrlOpt)     // Ctrl+Opt+↑
+        bindings[.focusRight] = HotkeyBinding(keyCode: 0x7C, modifiers: ctrlOpt)  // Ctrl+Opt+→
+        
+        // Swap: Ctrl+Shift + arrows
+        bindings[.swapLeft] = HotkeyBinding(keyCode: 0x7B, modifiers: ctrlShift)
+        bindings[.swapDown] = HotkeyBinding(keyCode: 0x7D, modifiers: ctrlShift)
+        bindings[.swapUp] = HotkeyBinding(keyCode: 0x7E, modifiers: ctrlShift)
+        bindings[.swapRight] = HotkeyBinding(keyCode: 0x7C, modifiers: ctrlShift)
+        
+        // Move: Option+Shift + arrows (move without swap)
+        let optShift = UInt32(optionKey | shiftKey)
+        bindings[.moveLeft] = HotkeyBinding(keyCode: 0x7B, modifiers: optShift)
+        bindings[.moveDown] = HotkeyBinding(keyCode: 0x7D, modifiers: optShift)
+        bindings[.moveUp] = HotkeyBinding(keyCode: 0x7E, modifiers: optShift)
+        bindings[.moveRight] = HotkeyBinding(keyCode: 0x7C, modifiers: optShift)
+        
+        // Resize: Ctrl+Option + h/j/k/l
+        bindings[.resizeShrinkWidth] = HotkeyBinding(keyCode: 0x04, modifiers: ctrlOpt)  // Ctrl+Opt+H
+        bindings[.resizeGrowHeight] = HotkeyBinding(keyCode: 0x26, modifiers: ctrlOpt)   // Ctrl+Opt+J
+        bindings[.resizeShrinkHeight] = HotkeyBinding(keyCode: 0x28, modifiers: ctrlOpt) // Ctrl+Opt+K
+        bindings[.resizeGrowWidth] = HotkeyBinding(keyCode: 0x25, modifiers: ctrlOpt)    // Ctrl+Opt+L
+        
+        // Layout
+        bindings[.openOverlay] = HotkeyBinding(keyCode: 0x05, modifiers: ctrlOpt)    // Ctrl+Opt+G
+        bindings[.toggleFloat] = HotkeyBinding(keyCode: 0x11, modifiers: ctrlOpt)    // Ctrl+Opt+T
+        bindings[.toggleFullscreen] = HotkeyBinding(keyCode: 0x03, modifiers: ctrlOpt) // Ctrl+Opt+F
+        bindings[.cycleLayout] = HotkeyBinding(keyCode: 0x2E, modifiers: ctrlOpt)    // Ctrl+Opt+M
+        
+        // Focus slots: Ctrl+Shift + 1-9
+        bindings[.focusSlot1] = HotkeyBinding(keyCode: 0x12, modifiers: ctrlShift)
+        bindings[.focusSlot2] = HotkeyBinding(keyCode: 0x13, modifiers: ctrlShift)
+        bindings[.focusSlot3] = HotkeyBinding(keyCode: 0x14, modifiers: ctrlShift)
+        bindings[.focusSlot4] = HotkeyBinding(keyCode: 0x15, modifiers: ctrlShift)
+        bindings[.focusSlot5] = HotkeyBinding(keyCode: 0x17, modifiers: ctrlShift)
+        bindings[.focusSlot6] = HotkeyBinding(keyCode: 0x16, modifiers: ctrlShift)
+        bindings[.focusSlot7] = HotkeyBinding(keyCode: 0x1A, modifiers: ctrlShift)
+        bindings[.focusSlot8] = HotkeyBinding(keyCode: 0x1C, modifiers: ctrlShift)
+        bindings[.focusSlot9] = HotkeyBinding(keyCode: 0x19, modifiers: ctrlShift)
+        
+        // Groups: Ctrl+Tab, Ctrl+Opt+I, Ctrl+Shift+G
+        bindings[.cycleGroupForward] = HotkeyBinding(keyCode: 0x30, modifiers: UInt32(controlKey))
+        bindings[.toggleGroupIndicators] = HotkeyBinding(keyCode: 0x22, modifiers: ctrlOpt) // Ctrl+Opt+I
+        bindings[.toggleGroupWindows] = HotkeyBinding(keyCode: 0x05, modifiers: ctrlShift)   // Ctrl+Shift+G
+        
+        // Multi-monitor: Ctrl+Option+Cmd + arrows
+        bindings[.moveToScreenLeft] = HotkeyBinding(keyCode: 0x7B, modifiers: ctrlOptCmd)
+        bindings[.moveToScreenRight] = HotkeyBinding(keyCode: 0x7C, modifiers: ctrlOptCmd)
+        
+        // Restore layout: Ctrl+Option+R
+        bindings[.restoreLayout] = HotkeyBinding(keyCode: 0x0F, modifiers: ctrlOpt)
+        
+        // Window switcher: Ctrl+Option+W, Window Flow: Ctrl+Option+S
+        bindings[.openWindowSwitcher] = HotkeyBinding(keyCode: 0x0D, modifiers: ctrlOpt)
+        bindings[.openWindowFlow] = HotkeyBinding(keyCode: 0x01, modifiers: ctrlOpt)
+        
+        // Move to desktop: Ctrl+Option+Shift + ←/→ and 1-9
+        let ctrlOptShift = UInt32(controlKey | optionKey | shiftKey)
+        bindings[.moveToPreviousDesktop] = HotkeyBinding(keyCode: 0x7B, modifiers: ctrlOptShift)
+        bindings[.moveToNextDesktop] = HotkeyBinding(keyCode: 0x7C, modifiers: ctrlOptShift)
+        for (action, keyCode) in zip(HotkeyAction.moveToDesktopNumbered, digitKeyCodes) {
+            bindings[action] = HotkeyBinding(keyCode: keyCode, modifiers: ctrlOptShift)
+        }
+        
         return HotkeyPreset(type: .rapto, bindings: bindings)
     }()
     
@@ -407,9 +485,10 @@ struct HotkeyPreset: Codable {
     
     static func preset(for type: HotkeyPresetType) -> HotkeyPreset {
         switch type {
+        case .superSpace: return .superSpace
         case .rapto: return .rapto
         case .vimStyle: return .vimStyle
-        case .custom: return .rapto // Start with Rapto defaults for custom
+        case .custom: return .superSpace // Start with the Super Space defaults for custom
         }
     }
 }

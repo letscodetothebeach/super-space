@@ -981,7 +981,7 @@ struct MonitorModeRow: View {
 struct ShortcutsSettingsView: View {
     @EnvironmentObject var appState: AppState
     @ObservedObject var directional: DirectionalHotkeys
-    @State private var shortcuts = HotkeyPresetState(selecting: .rapto)
+    @State private var shortcuts = HotkeyPresetState(selecting: .superSpace)
     @State private var recordingRowID: String?
     @State private var showSaveFailure = false
 

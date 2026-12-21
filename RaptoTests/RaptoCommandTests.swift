@@ -250,7 +250,7 @@ struct RaptoCommandTests {
         let veryLongHome = URL(fileURLWithPath: "/Users/" + String(repeating: "a", count: 90))
         let fallbackPath = RaptoControlPaths.socketPath(bundleID: RaptoControlPaths.releaseBundleID, homeDirectory: veryLongHome, uid: 501)
         #expect(fallbackPath.utf8.count <= RaptoControlPaths.maxUnixSocketPathBytes)
-        #expect(fallbackPath == "/tmp/rapto-501-release.sock")
+        #expect(fallbackPath == "/tmp/superspace-501-release.sock")
     }
 
     #if !RAPTO_HEADLESS_TESTS

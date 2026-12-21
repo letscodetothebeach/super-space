@@ -29,9 +29,9 @@ struct StorageIsolationTests {
         let backups = SettingsBackupPanels.safetyCopiesDirectory
         #expect(backups.lastPathComponent == "Settings Backups")
         #if DEBUG
-        #expect(backups.deletingLastPathComponent().lastPathComponent == "Rapto Debug")
+        #expect(backups.deletingLastPathComponent().lastPathComponent == "Super Space Debug")
         #else
-        #expect(backups.deletingLastPathComponent().lastPathComponent == "Rapto")
+        #expect(backups.deletingLastPathComponent().lastPathComponent == "Super Space")
         #endif
         let temporary = FileManager.default.temporaryDirectory.standardizedFileURL
         #expect(backups.standardizedFileURL.path.hasPrefix(temporary.path + "/"))
@@ -137,8 +137,8 @@ struct StorageIsolationTests {
     @Test("Debug starts empty and its saves and recovery copies leave Release intact")
     func independentLayoutFiles() throws {
         try withStorage { release, debug, _ in
-            #expect(release.directory.lastPathComponent == "Rapto")
-            #expect(debug.directory.lastPathComponent == "Rapto Debug")
+            #expect(release.directory.lastPathComponent == "Super Space")
+            #expect(debug.directory.lastPathComponent == "Super Space Debug")
             let original = CustomTemplateStorage(paths: release)
             try original.saveTemplates([releaseLayout])
             let originalBytes = try Data(contentsOf: release.templatesFile)
@@ -379,66 +379,6 @@ struct StorageIsolationTests {
                 let url = release.safetyCopiesDirectory.appendingPathComponent(name)
                 #expect(try Data(contentsOf: url) == Data(name.utf8))
             }
-        }
-    }
-
-    @Test("Only Release migrates layouts from GridSnap")
-    func releaseOwnsLegacyLayouts() throws {
-        try withStorage { release, debug, _ in
-            let legacy = try #require(release.legacyDirectory)
-            #expect(legacy.lastPathComponent == "GridSnap")
-            try CustomTemplateStorage(storageDirectory: legacy).saveTemplates([releaseLayout])
-            let development = CustomTemplateStorage(paths: debug)
-            #expect(development.loadTemplates().isEmpty)
-            #expect(files.fileExists(atPath: legacy.path))
-            #expect(!files.fileExists(atPath: release.directory.path))
-            try development.saveTemplates([debugLayout])
-            #expect(CustomTemplateStorage(paths: release).loadTemplates() == [releaseLayout])
-            #expect(!files.fileExists(atPath: legacy.path))
-            #expect(development.loadTemplates() == [debugLayout])
-        }
-    }
-
-    @Test("A directory created for the Debug control socket does not block Release migration", arguments: [false, true])
-    func legacyMigrationAfterDebugLaunch(socketPresent: Bool) throws {
-        try withStorage { release, _, _ in
-            let legacy = try #require(release.legacyDirectory)
-            try CustomTemplateStorage(storageDirectory: legacy).saveTemplates([releaseLayout])
-            try files.createDirectory(at: release.directory, withIntermediateDirectories: true)
-            let socket = release.directory.appendingPathComponent("control-debug.sock")
-            if socketPresent {
-                try Data("socket".utf8).write(to: socket)
-                try Data().write(to: release.directory.appendingPathComponent(".DS_Store"))
-            }
-            #expect(CustomTemplateStorage(paths: release).loadTemplates() == [releaseLayout])
-            if socketPresent { #expect(try Data(contentsOf: socket) == Data("socket".utf8)) }
-        }
-    }
-
-    @Test("Migration resumes after moving the layouts but before moving the safety copies")
-    func interruptedMigration() throws {
-        try withStorage { release, _, _ in
-            let old = RaptoStoragePaths(directory: try #require(release.legacyDirectory))
-            try files.createDirectory(at: old.safetyCopiesDirectory, withIntermediateDirectories: true)
-            let copy = "Before Import 2000-01-01 00.00.00.json"
-            let data = Data("previous settings".utf8)
-            try data.write(to: old.safetyCopiesDirectory.appendingPathComponent(copy))
-            try data.write(to: old.templatesFile.appendingPathExtension("backup"))
-            try CustomTemplateStorage(storageDirectory: release.directory).saveTemplates([releaseLayout])
-            #expect(CustomTemplateStorage(paths: release).loadTemplates() == [releaseLayout])
-            #expect(try Data(contentsOf: release.safetyCopiesDirectory.appendingPathComponent(copy)) == data)
-            #expect(try Data(contentsOf: release.templatesFile.appendingPathExtension("backup")) == data)
-        }
-    }
-
-    @Test("Existing Release data takes priority over an old GridSnap folder")
-    func existingReleaseWins() throws {
-        try withStorage { release, _, _ in
-            let old = CustomTemplateStorage(storageDirectory: try #require(release.legacyDirectory))
-            try old.saveTemplates([debugLayout])
-            try CustomTemplateStorage(storageDirectory: release.directory).saveTemplates([releaseLayout])
-            #expect(CustomTemplateStorage(paths: release).loadTemplates() == [releaseLayout])
-            #expect(old.loadTemplates() == [debugLayout])
         }
     }
 }

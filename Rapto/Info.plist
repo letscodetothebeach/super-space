@@ -22,9 +22,9 @@
 	<key>SUEnableAutomaticChecks</key>
 	<false/>
 	<key>SUFeedURL</key>
-	<string>https://raw.githubusercontent.com/letscodetothebeach/super-space-releases/main/appcast.xml</string>
+	<string>https://github.com/letscodetothebeach/super-space/releases/latest/download/appcast.xml</string>
 	<key>SUPublicEDKey</key>
-	<string>GCcjr6ThXdcD7kPci8uJ+5yTfKN26K2ZsuizJJUWK3M=</string>
+	<string>GSB8J9es9X3QRr9OCa9BEwJtG26bDTz07N/aFFWQAJQ=</string>
 	<key>SUScheduledCheckInterval</key>
 	<integer>86400</integer>
 </dict>

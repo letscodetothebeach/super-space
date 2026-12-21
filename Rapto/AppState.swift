@@ -1199,7 +1199,7 @@ class AppState: ObservableObject {
     /// Navigation handle owned by the active Workspace open while `SpaceBarController` switches or creates desktops.
     var workspaceOpenNavigationHandle: SpaceBarNavigationHandle?
 
-    @Published var activeHotkeyPreset: HotkeyPresetType = .rapto
+    @Published var activeHotkeyPreset: HotkeyPresetType = .superSpace
     // Keep the last active bindings available even if a failed edit also
     // prevented rollback. Only a fresh launch reads those settings again.
     @Published var shortcutRecoveryState: HotkeyPresetState?
