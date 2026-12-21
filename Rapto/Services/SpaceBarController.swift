@@ -511,7 +511,6 @@ final class SpaceBarController: ObservableObject {
     /// Whether the menu bar draws light text. macOS picks that from the wallpaper behind the bar
     @Published private(set) var menuBarIsDark = true
     /// A zero-width status item: its button carries the menu bar's own appearance
-    private var appearanceProbe: NSStatusItem?
 
     private var isEnabled = true
     private var started = false
@@ -823,7 +822,6 @@ final class SpaceBarController: ObservableObject {
 
     private func applyStyle() {
         guard started else { return }
-        if style != .dark { watchMenuBarAppearance() }
         readMenuBarAppearance()
         for (displayID, panel) in panels {
             // A window shadow traces whatever is drawn, so only the opaque pill may have one
@@ -832,14 +830,15 @@ final class SpaceBarController: ObservableObject {
         }
     }
 
-    private func watchMenuBarAppearance() {
-        guard appearanceProbe == nil else { return }
-        let item = NSStatusBar.system.statusItem(withLength: 0)
-        // Its own name: under a default one it inherits the saved "hidden" state of the
-        // menu bar icon, and a hidden item never gets the bar's appearance
-        item.autosaveName = "RaptoMenuBarAppearanceProbe"
-        item.isVisible = true
-        appearanceProbe = item
+    // MARK: - Workaround: menu bar appearance
+    // Cause: In Light mode macOS picks the menu bar text colour from the wallpaper, and only a
+    //        window placed in the bar reports it. Rapto added a zero-length status item for this,
+    //        but macOS 27 still draws it as an empty 2 pt slot in the bar.
+    // Context: Super Space always shows its own menu bar icon, so read that item's window.
+    private var menuBarIconWindow: NSWindow? {
+        NSApp.windows.first { window in
+            String(describing: type(of: window)).contains("StatusBarWindow") && window.frame.height > 0
+        }
     }
 
     /// Read on every refresh: the status item reports no change when macOS repaints the bar,
@@ -850,7 +849,7 @@ final class SpaceBarController: ObservableObject {
         if NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua {
             // In Dark mode the menu bar text is always light
             isDark = true
-        } else if let window = appearanceProbe?.button?.window, window.frame.height > 0 {
+        } else if let window = menuBarIconWindow {
             // In Light mode macOS picks the text colour from the wallpaper behind the bar
             isDark = window.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         } else {
