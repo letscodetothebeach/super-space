@@ -1913,7 +1913,8 @@ class AppState: ObservableObject {
         let validTemplateIDs = Set(allTemplates.map(\.id))
         let dominantProfile = DisplayProfile.dominant(for: screenManager.allScreens())
         AutoTilingPreferencesStorage.settleUnsaved(in: defaults, for: dominantProfile)
-        autoTilingPreferences = AutoTilingPreferencesStorage.load(from: defaults)
+        // Super Space fixes the Tile layouts; Full is the same engine with one slot.
+        autoTilingPreferences = .default
             .replacingMissingTemplates(validTemplateIDs: validTemplateIDs)
         autoTilingService?.preferences = autoTilingPreferences
         autoTilingService?.allTemplates = allTemplates

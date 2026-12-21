@@ -83,6 +83,24 @@ enum HotkeyAction: String, CaseIterable, Codable {
     case moveToDesktop7 = "move_to_desktop_7"
     case moveToDesktop8 = "move_to_desktop_8"
     case moveToDesktop9 = "move_to_desktop_9"
+
+    case toggleLayout = "toggle_layout"
+    case switchToPreviousDesktop = "switch_to_previous_desktop"
+    case switchToNextDesktop = "switch_to_next_desktop"
+    case switchToDesktop1 = "switch_to_desktop_1"
+    case switchToDesktop2 = "switch_to_desktop_2"
+    case switchToDesktop3 = "switch_to_desktop_3"
+    case switchToDesktop4 = "switch_to_desktop_4"
+    case switchToDesktop5 = "switch_to_desktop_5"
+    case switchToDesktop6 = "switch_to_desktop_6"
+    case switchToDesktop7 = "switch_to_desktop_7"
+    case switchToDesktop8 = "switch_to_desktop_8"
+    case switchToDesktop9 = "switch_to_desktop_9"
+
+    static let switchToDesktopNumbered: [HotkeyAction] = [
+        .switchToDesktop1, .switchToDesktop2, .switchToDesktop3, .switchToDesktop4, .switchToDesktop5,
+        .switchToDesktop6, .switchToDesktop7, .switchToDesktop8, .switchToDesktop9
+    ]
     
     static let moveToDesktopNumbered: [HotkeyAction] = [
         .moveToDesktop1, .moveToDesktop2, .moveToDesktop3, .moveToDesktop4, .moveToDesktop5,
@@ -152,6 +170,18 @@ enum HotkeyAction: String, CaseIterable, Codable {
         case .moveToDesktop7: return "Move to Desktop 7"
         case .moveToDesktop8: return "Move to Desktop 8"
         case .moveToDesktop9: return "Move to Desktop 9"
+        case .toggleLayout: return "Switch Layout (Full / Tile)"
+        case .switchToPreviousDesktop: return "Previous Desktop"
+        case .switchToNextDesktop: return "Next Desktop"
+        case .switchToDesktop1: return "Desktop 1"
+        case .switchToDesktop2: return "Desktop 2"
+        case .switchToDesktop3: return "Desktop 3"
+        case .switchToDesktop4: return "Desktop 4"
+        case .switchToDesktop5: return "Desktop 5"
+        case .switchToDesktop6: return "Desktop 6"
+        case .switchToDesktop7: return "Desktop 7"
+        case .switchToDesktop8: return "Desktop 8"
+        case .switchToDesktop9: return "Desktop 9"
         }
     }
     
@@ -264,80 +294,38 @@ struct HotkeyPreset: Codable {
     /// Key codes of the number row, 1 to 9
     private static let digitKeyCodes: [UInt32] = [0x12, 0x13, 0x14, 0x15, 0x17, 0x16, 0x1A, 0x1C, 0x19]
     
-    /// Rapto default preset (Ctrl+Option + arrows)
+    /// Super Space default shortcuts. Few on purpose: focus, swap, layout, inspector, desktops.
     static let rapto: HotkeyPreset = {
-        let ctrlOpt = UInt32(controlKey | optionKey)
-        let ctrlShift = UInt32(controlKey | shiftKey)
-        let ctrlOptCmd = UInt32(controlKey | optionKey | cmdKey)
-        
-        var bindings: [HotkeyAction: HotkeyBinding] = [:]
-        
-        // Focus: Ctrl+Option + arrows
-        bindings[.focusLeft] = HotkeyBinding(keyCode: 0x7B, modifiers: ctrlOpt)   // Ctrl+Opt+←
-        bindings[.focusDown] = HotkeyBinding(keyCode: 0x7D, modifiers: ctrlOpt)   // Ctrl+Opt+↓
-        bindings[.focusUp] = HotkeyBinding(keyCode: 0x7E, modifiers: ctrlOpt)     // Ctrl+Opt+↑
-        bindings[.focusRight] = HotkeyBinding(keyCode: 0x7C, modifiers: ctrlOpt)  // Ctrl+Opt+→
-        
-        // Swap: Ctrl+Shift + arrows
-        bindings[.swapLeft] = HotkeyBinding(keyCode: 0x7B, modifiers: ctrlShift)
-        bindings[.swapDown] = HotkeyBinding(keyCode: 0x7D, modifiers: ctrlShift)
-        bindings[.swapUp] = HotkeyBinding(keyCode: 0x7E, modifiers: ctrlShift)
-        bindings[.swapRight] = HotkeyBinding(keyCode: 0x7C, modifiers: ctrlShift)
-        
-        // Move: Option+Shift + arrows (move without swap)
         let optShift = UInt32(optionKey | shiftKey)
-        bindings[.moveLeft] = HotkeyBinding(keyCode: 0x7B, modifiers: optShift)
-        bindings[.moveDown] = HotkeyBinding(keyCode: 0x7D, modifiers: optShift)
-        bindings[.moveUp] = HotkeyBinding(keyCode: 0x7E, modifiers: optShift)
-        bindings[.moveRight] = HotkeyBinding(keyCode: 0x7C, modifiers: optShift)
-        
-        // Resize: Ctrl+Option + h/j/k/l
-        bindings[.resizeShrinkWidth] = HotkeyBinding(keyCode: 0x04, modifiers: ctrlOpt)  // Ctrl+Opt+H
-        bindings[.resizeGrowHeight] = HotkeyBinding(keyCode: 0x26, modifiers: ctrlOpt)   // Ctrl+Opt+J
-        bindings[.resizeShrinkHeight] = HotkeyBinding(keyCode: 0x28, modifiers: ctrlOpt) // Ctrl+Opt+K
-        bindings[.resizeGrowWidth] = HotkeyBinding(keyCode: 0x25, modifiers: ctrlOpt)    // Ctrl+Opt+L
-        
-        // Layout
-        bindings[.openOverlay] = HotkeyBinding(keyCode: 0x05, modifiers: ctrlOpt)    // Ctrl+Opt+G
-        bindings[.toggleFloat] = HotkeyBinding(keyCode: 0x11, modifiers: ctrlOpt)    // Ctrl+Opt+T
-        bindings[.toggleFullscreen] = HotkeyBinding(keyCode: 0x03, modifiers: ctrlOpt) // Ctrl+Opt+F
-        bindings[.cycleLayout] = HotkeyBinding(keyCode: 0x2E, modifiers: ctrlOpt)    // Ctrl+Opt+M
-        
-        // Focus slots: Ctrl+Shift + 1-9
-        bindings[.focusSlot1] = HotkeyBinding(keyCode: 0x12, modifiers: ctrlShift)
-        bindings[.focusSlot2] = HotkeyBinding(keyCode: 0x13, modifiers: ctrlShift)
-        bindings[.focusSlot3] = HotkeyBinding(keyCode: 0x14, modifiers: ctrlShift)
-        bindings[.focusSlot4] = HotkeyBinding(keyCode: 0x15, modifiers: ctrlShift)
-        bindings[.focusSlot5] = HotkeyBinding(keyCode: 0x17, modifiers: ctrlShift)
-        bindings[.focusSlot6] = HotkeyBinding(keyCode: 0x16, modifiers: ctrlShift)
-        bindings[.focusSlot7] = HotkeyBinding(keyCode: 0x1A, modifiers: ctrlShift)
-        bindings[.focusSlot8] = HotkeyBinding(keyCode: 0x1C, modifiers: ctrlShift)
-        bindings[.focusSlot9] = HotkeyBinding(keyCode: 0x19, modifiers: ctrlShift)
-        
-        // Groups: Ctrl+Tab, Ctrl+Opt+I, Ctrl+Shift+G
-        bindings[.cycleGroupForward] = HotkeyBinding(keyCode: 0x30, modifiers: UInt32(controlKey))
-        bindings[.toggleGroupIndicators] = HotkeyBinding(keyCode: 0x22, modifiers: ctrlOpt) // Ctrl+Opt+I
-        bindings[.toggleGroupWindows] = HotkeyBinding(keyCode: 0x05, modifiers: ctrlShift)   // Ctrl+Shift+G
-        
-        // Multi-monitor: Ctrl+Option+Cmd + arrows
-        bindings[.moveToScreenLeft] = HotkeyBinding(keyCode: 0x7B, modifiers: ctrlOptCmd)
-        bindings[.moveToScreenRight] = HotkeyBinding(keyCode: 0x7C, modifiers: ctrlOptCmd)
-        
-        // Restore layout: Ctrl+Option+R
-        bindings[.restoreLayout] = HotkeyBinding(keyCode: 0x0F, modifiers: ctrlOpt)
-        
-        // Window switcher: Ctrl+Option+W, Window Flow: Ctrl+Option+S
-        bindings[.openWindowSwitcher] = HotkeyBinding(keyCode: 0x0D, modifiers: ctrlOpt)
-        bindings[.openWindowFlow] = HotkeyBinding(keyCode: 0x01, modifiers: ctrlOpt)
-        
-        // Move to desktop: Ctrl+Option+Shift + ←/→ and 1-9
-        let ctrlOptShift = UInt32(controlKey | optionKey | shiftKey)
-        bindings[.moveToPreviousDesktop] = HotkeyBinding(keyCode: 0x7B, modifiers: ctrlOptShift)
-        bindings[.moveToNextDesktop] = HotkeyBinding(keyCode: 0x7C, modifiers: ctrlOptShift)
-        for (action, keyCode) in zip(HotkeyAction.moveToDesktopNumbered, digitKeyCodes) {
-            bindings[action] = HotkeyBinding(keyCode: keyCode, modifiers: ctrlOptShift)
+        let ctrlShift = UInt32(controlKey | shiftKey)
+        let ctrlOpt = UInt32(controlKey | optionKey)
+        let opt = UInt32(optionKey)
+
+        var bindings: [HotkeyAction: HotkeyBinding] = [:]
+
+        // Focus: Option+Shift + U/H/J/K (up, left, down, right)
+        bindings[.focusUp] = HotkeyBinding(keyCode: 0x20, modifiers: optShift)
+        bindings[.focusLeft] = HotkeyBinding(keyCode: 0x04, modifiers: optShift)
+        bindings[.focusDown] = HotkeyBinding(keyCode: 0x26, modifiers: optShift)
+        bindings[.focusRight] = HotkeyBinding(keyCode: 0x28, modifiers: optShift)
+
+        // Swap: Control+Shift + U/H/J/K. Past the screen edge the window goes to the next display.
+        bindings[.swapUp] = HotkeyBinding(keyCode: 0x20, modifiers: ctrlShift)
+        bindings[.swapLeft] = HotkeyBinding(keyCode: 0x04, modifiers: ctrlShift)
+        bindings[.swapDown] = HotkeyBinding(keyCode: 0x26, modifiers: ctrlShift)
+        bindings[.swapRight] = HotkeyBinding(keyCode: 0x28, modifiers: ctrlShift)
+
+        // Layout Full <-> Tile: Option+F. Inspector: Option+W.
+        bindings[.toggleLayout] = HotkeyBinding(keyCode: 0x03, modifiers: opt)
+        bindings[.openWindowSwitcher] = HotkeyBinding(keyCode: 0x0D, modifiers: opt)
+
+        // Desktops: Control+Option + left/right and 1-9
+        bindings[.switchToPreviousDesktop] = HotkeyBinding(keyCode: 0x7B, modifiers: ctrlOpt)
+        bindings[.switchToNextDesktop] = HotkeyBinding(keyCode: 0x7C, modifiers: ctrlOpt)
+        for (action, keyCode) in zip(HotkeyAction.switchToDesktopNumbered, digitKeyCodes) {
+            bindings[action] = HotkeyBinding(keyCode: keyCode, modifiers: ctrlOpt)
         }
-        
+
         return HotkeyPreset(type: .rapto, bindings: bindings)
     }()
     

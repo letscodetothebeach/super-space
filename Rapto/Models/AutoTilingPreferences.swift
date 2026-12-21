@@ -59,17 +59,18 @@ nonisolated struct AutoTilingPreferences: Codable, Equatable, Sendable {
         self.maxWindows = maxWindows
     }
     
+    /// Super Space's Tile: Full, then halves, then 1 + 2; a fourth window joins the bottom right slot.
     static var `default`: AutoTilingPreferences {
         AutoTilingPreferences(
-            templateFor1Window: PredefinedTemplates.centerFocus.id,  // Centered for ultrawide monitors
+            templateFor1Window: PredefinedTemplates.full.id,
             templateFor2Windows: PredefinedTemplates.halvesVertical.id,
             templateFor3Windows: PredefinedTemplates.onePlusTwoLeft.id,
-            templateFor4Windows: PredefinedTemplates.quarters.id,
-            templateFor5Windows: PredefinedTemplates.centerSplitSidebars.id,
-            templateFor6Windows: PredefinedTemplates.centerSplitSidebars.id,
-            templateFor7Windows: PredefinedTemplates.centerSplitSidebars.id,
-            templateFor8Windows: PredefinedTemplates.centerSplitSidebars.id,
-            maxWindows: 4
+            templateFor4Windows: PredefinedTemplates.onePlusTwoLeft.id,
+            templateFor5Windows: PredefinedTemplates.onePlusTwoLeft.id,
+            templateFor6Windows: PredefinedTemplates.onePlusTwoLeft.id,
+            templateFor7Windows: PredefinedTemplates.onePlusTwoLeft.id,
+            templateFor8Windows: PredefinedTemplates.onePlusTwoLeft.id,
+            maxWindows: 3
         )
     }
     

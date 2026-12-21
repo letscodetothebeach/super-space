@@ -133,8 +133,8 @@ nonisolated struct RaptoJSONError: Codable {
 }
 
 nonisolated enum RaptoControlPaths {
-    static let releaseBundleID = "app.rapto.mac"
-    static let debugBundleID = "app.rapto.mac.debug"
+    static let releaseBundleID = "com.letscodetothebeach.superspace"
+    static let debugBundleID = "com.letscodetothebeach.superspace.debug"
     /// `sockaddr_un.sun_path` holds 104 bytes on macOS including the trailing NUL.
     static let maxUnixSocketPathBytes = 103
 
@@ -149,14 +149,14 @@ nonisolated enum RaptoControlPaths {
     ) -> String {
         let filename = socketFilename(forBundleID: bundleID)
         let preferred = homeDirectory
-            .appendingPathComponent("Library/Application Support/Rapto", isDirectory: true)
+            .appendingPathComponent("Library/Application Support/Super Space", isDirectory: true)
             .appendingPathComponent(filename)
             .path
         if preferred.utf8.count <= maxUnixSocketPathBytes {
             return preferred
         }
         let suffix = bundleID == debugBundleID ? "debug" : "release"
-        return "/tmp/rapto-\(uid)-\(suffix).sock"
+        return "/tmp/superspace-\(uid)-\(suffix).sock"
     }
 }
 

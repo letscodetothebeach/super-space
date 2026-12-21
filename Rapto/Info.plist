@@ -6,10 +6,10 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>app.rapto.url</string>
+			<string>com.letscodetothebeach.superspace.url</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>rapto</string>
+				<string>superspace</string>
 			</array>
 		</dict>
 	</array>
@@ -20,9 +20,9 @@
 	<key>SUAllowsAutomaticUpdates</key>
 	<false/>
 	<key>SUEnableAutomaticChecks</key>
-	<true/>
+	<false/>
 	<key>SUFeedURL</key>
-	<string>https://raw.githubusercontent.com/LevkaDev/rapto-releases/main/appcast.xml</string>
+	<string>https://raw.githubusercontent.com/letscodetothebeach/super-space-releases/main/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>GCcjr6ThXdcD7kPci8uJ+5yTfKN26K2ZsuizJJUWK3M=</string>
 	<key>SUScheduledCheckInterval</key>

@@ -35,6 +35,7 @@ final class RaptoAppDelegate: NSObject, NSApplicationDelegate {
     private var pendingURLs: [URL] = []
 
     override init() {
+        SuperSpaceDefaults.register()
         super.init()
         Self.shared = self
     }
@@ -69,6 +70,7 @@ struct RaptoApp: App {
     @StateObject private var appState = AppState()
     @StateObject private var overlayCoordinator = OverlayCoordinator()
     init() {
+        SuperSpaceDefaults.register()
         // Created early so Sparkle's scheduled update checks start at launch
         _ = UpdaterManager.shared
     }

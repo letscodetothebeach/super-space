@@ -28,10 +28,10 @@ nonisolated struct RaptoStoragePaths: Sendable {
     init(applicationSupport: URL, build: Build) {
         switch build {
         case .release:
-            directory = applicationSupport.appendingPathComponent("Rapto", isDirectory: true)
-            legacyDirectory = applicationSupport.appendingPathComponent("GridSnap", isDirectory: true)
+            directory = applicationSupport.appendingPathComponent("Super Space", isDirectory: true)
+            legacyDirectory = nil
         case .debug:
-            directory = applicationSupport.appendingPathComponent("Rapto Debug", isDirectory: true)
+            directory = applicationSupport.appendingPathComponent("Super Space Debug", isDirectory: true)
             legacyDirectory = nil
         }
     }

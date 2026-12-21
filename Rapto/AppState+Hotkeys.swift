@@ -1310,6 +1310,8 @@ extension AppState {
             }
         }
         
+        registerSuperSpaceHotkeys(from: preset)
+
         logger.info("Applied hotkey preset: \(presetType.rawValue)")
     }
     
@@ -1320,8 +1322,8 @@ extension AppState {
             Task { @MainActor in
                 guard let self else { return }
                 switch family {
-                case .focus: self.focusWindowInDirection(direction)
-                case .swap: self.swapWithAdjacentSlot(direction: direction)
+                case .focus: self.superFocus(direction)
+                case .swap: self.superSwap(direction)
                 case .move: self.moveToAdjacentSlot(direction: direction)
                 }
             }
@@ -1367,7 +1369,7 @@ extension AppState {
         debugLog("AppState", " Resized slot \(slotIndex) on screen \(screenID) \(direction)")
     }
     
-    private func focusWindow(in slot: Slot, visibleWindows: [WindowInfo], slotNumber: Int? = nil) -> RaptoActionResult {
+    func focusWindow(in slot: Slot, visibleWindows: [WindowInfo], slotNumber: Int? = nil) -> RaptoActionResult {
         // The group keeps its cycling order when a window leaves. The frontmost
         // remaining member can be anywhere in that order.
         let visible = visibleWindows.first { candidate in

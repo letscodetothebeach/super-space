@@ -17,12 +17,20 @@ import Foundation
 //          trackpad data inside the event. The format comes from InstantSpaceSwitcher
 //          (https://github.com/jurplel/InstantSpaceSwitcher, MIT; see THIRD_PARTY_NOTICES.md).
 enum DockSpaceSwipe {
-    /// Posts `count` swipes back to back toward the next or previous desktop.
+    /// Posts `count` swipes back to back toward the next or previous desktop. With the Super Space
+    /// animation setting on, each swipe is driven like a finger on the trackpad over the chosen time.
     static func post(towardHigherIndex: Bool, count: Int, at location: CGPoint?) {
         let modern = needsTrackpadPayload
+        let duration = DesktopSwitchAnimation.current.duration
         DispatchQueue.global(qos: .userInteractive).async {
-            send(towardHigherIndex: towardHigherIndex, count: count, at: location, modern: modern) {
-                $0.post(tap: .cgSessionEventTap)
+            let emit: (CGEvent) -> Void = { $0.post(tap: .cgSessionEventTap) }
+            if let duration {
+                sendAnimated(
+                    towardHigherIndex: towardHigherIndex, count: count, at: location, modern: modern,
+                    duration: duration, emit: emit
+                )
+            } else {
+                send(towardHigherIndex: towardHigherIndex, count: count, at: location, modern: modern, emit: emit)
             }
         }
     }
@@ -36,19 +44,94 @@ enum DockSpaceSwipe {
                 let event = modern
                     ? modernEvent(phase: phase, towardHigherIndex: towardHigherIndex)
                     : legacyEvent(phase: phase, towardHigherIndex: towardHigherIndex, count: count)
-                guard let event, let companion = CGEvent(source: nil) else { continue }
-                companion.setIntegerValueField(Field.eventType, value: 29)
-                // MARK: - Workaround: independent desktops
-                // Cause: Without a location the Dock switches the display under the pointer.
-                // Context: Route both events after payload creation without moving the pointer.
-                if let location {
-                    event.location = location
-                    companion.location = location
-                }
-                emit(event)
-                emit(companion)
+                guard let event else { continue }
+                emitWithCompanion(event, at: location, emit: emit)
             }
         }
+    }
+
+    // MARK: - Workaround: animated switch
+    // Cause: macOS has no public call for an animated desktop switch at a chosen speed.
+    // Context: A trackpad swipe moves the desktop as far as the finger has gone. Stepping the
+    //          progress from 0 to a whole desktop over `duration` gives the native slide at that
+    //          speed; ending at full progress leaves the Dock nothing to finish on its own.
+    static func sendAnimated(
+        towardHigherIndex: Bool, count: Int, at location: CGPoint?, modern: Bool,
+        duration: TimeInterval, emit: (CGEvent) -> Void, sleep: (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) }
+    ) {
+        guard count > 0 else { return }
+        // A jump over several desktops keeps about the same total time.
+        let perSwipe = max(0.08, duration / Double(count))
+        let steps = max(4, Int(perSwipe * 120))
+        let interval = perSwipe / Double(steps)
+        let sign = modern ? modernSign(towardHigherIndex: towardHigherIndex) : (towardHigherIndex ? 1.0 : -1.0)
+        let velocity = sign * 1.0 / perSwipe
+
+        for swipe in 0..<count {
+            if swipe > 0 { sleep(Self.pauseBetweenSwipes) }
+            if let began = animatedEvent(phase: .began, progress: sign * minimalProgress, velocity: 0,
+                                         towardHigherIndex: towardHigherIndex, modern: modern) {
+                emitWithCompanion(began, at: location, emit: emit)
+            }
+            for step in 1...steps {
+                sleep(interval)
+                let linear = Double(step) / Double(steps)
+                // Ease out, like a flick that slows into place.
+                let eased = 1 - pow(1 - linear, 2)
+                if let changed = animatedEvent(phase: .changed, progress: sign * eased, velocity: velocity,
+                                               towardHigherIndex: towardHigherIndex, modern: modern) {
+                    emitWithCompanion(changed, at: location, emit: emit)
+                }
+            }
+            if let ended = animatedEvent(phase: .ended, progress: sign, velocity: velocity,
+                                         towardHigherIndex: towardHigherIndex, modern: modern) {
+                emitWithCompanion(ended, at: location, emit: emit)
+            }
+        }
+    }
+
+    /// The Dock ignores a new swipe while the previous one is still settling.
+    private static let pauseBetweenSwipes: TimeInterval = 0.05
+
+    private static func emitWithCompanion(_ event: CGEvent, at location: CGPoint?, emit: (CGEvent) -> Void) {
+        guard let companion = CGEvent(source: nil) else { return }
+        companion.setIntegerValueField(Field.eventType, value: 29)
+        // MARK: - Workaround: independent desktops
+        // Cause: Without a location the Dock switches the display under the pointer.
+        // Context: Route both events after payload creation without moving the pointer.
+        if let location {
+            event.location = location
+            companion.location = location
+        }
+        emit(event)
+        emit(companion)
+    }
+
+    private static func animatedEvent(
+        phase: Phase, progress: Double, velocity: Double, towardHigherIndex: Bool, modern: Bool
+    ) -> CGEvent? {
+        guard let event = CGEvent(source: nil) else { return nil }
+        event.setIntegerValueField(Field.eventType, value: dockControlEvent)
+        event.setIntegerValueField(Field.hidType, value: dockSwipeHIDType)
+        event.setIntegerValueField(Field.phase, value: phase.rawValue)
+        event.setIntegerValueField(Field.swipeMotion, value: horizontalMotion)
+        event.setDoubleValueField(Field.swipeProgress, value: progress)
+        if modern {
+            event.setIntegerValueField(Field.phaseAlias, value: phase.rawValue)
+            event.setDoubleValueField(Field.zoomDeltaY, value: 3.0)
+            event.setDoubleValueField(Field.timestampAlias, value: Double(mach_absolute_time()))
+            event.setDoubleValueField(Field.swipePositionX, value: 0.1)
+            if phase == .ended {
+                event.setDoubleValueField(Field.swipeVelocityX, value: velocity)
+            }
+            return withTrackpadPayload(event)
+        }
+        event.setIntegerValueField(Field.swipeDirection, value: towardHigherIndex ? 1 : 0)
+        event.setDoubleValueField(Field.scrollY, value: 0)
+        event.setDoubleValueField(Field.zoomDeltaX, value: Double(Float.leastNonzeroMagnitude))
+        event.setDoubleValueField(Field.swipeVelocityX, value: velocity)
+        event.setDoubleValueField(Field.swipeVelocityY, value: velocity)
+        return event
     }
 
     // MARK: - Fields

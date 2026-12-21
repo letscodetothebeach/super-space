@@ -1,0 +1,35 @@
+//
+//  SuperSpaceDefaults.swift
+//  Rapto
+//
+//  First-launch values: the setup the owner used every day in Rapto, so a new install
+//  needs no tuning. Registered defaults never overwrite a saved choice.
+//
+
+import Foundation
+
+enum SuperSpaceDefaults {
+    /// Space-switch animation when changing desktops by shortcut or from the Space Dock.
+    static let desktopAnimationKey = "desktopSwitchAnimation"
+
+    static func register(in defaults: UserDefaults = .standard) {
+        defaults.register(defaults: [
+            "defaultModeForNewSpaces": TilingMode.autoTiling.rawValue,
+            "windowGap": 8.0,
+            "screenEdgeGap": 0.0,
+            "highlightActiveWindow": true,
+            "highlightBorderWidth": 1.0,
+            "groupIndicatorsHidden": true,
+            "showsSpaceBar": true,
+            "spaceBarStyle": SpaceBarStyle.glass.rawValue,
+            "appTheme": "liquidGlass",
+            "focusModeEnabled": false,
+            "focusModeDoubleTapEnabled": false,
+            "floatingDoubleTapEnabled": false,
+            "hasCompletedOnboarding": true,
+            "hasCompletedSetupGuide": true,
+            "showsHints": false,
+            desktopAnimationKey: DesktopSwitchAnimation.normal.rawValue
+        ])
+    }
+}

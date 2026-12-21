@@ -1933,13 +1933,8 @@ class AutoTilingService: ObservableObject {
                 }
 
             if placed.isEmpty {
-                let frontmostPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
                 debugLog("AutoTiling", " Assigning \(sortedWindows.count) windows to \(sortedZones.count) slots")
-                slotWindowAssignments = layoutManager.assignWindowsToSlots(
-                    windows: sortedWindows,
-                    slotCount: sortedZones.count,
-                    frontmostPID: frontmostPID
-                )
+                slotWindowAssignments = Self.fillSlotsStackingInLast(sortedWindows, slotCount: sortedZones.count)
             } else {
                 if savedSpaceID == nil {
                     layoutFrames = slotFrames(
@@ -2289,13 +2284,8 @@ class AutoTilingService: ObservableObject {
                 assignments[free] = [window]
                 continue
             }
-            let sameApp = assignments.prefix(usableSlots).firstIndex { slotWindows in
-                slotWindows.contains {
-                    if let bundleID = window.bundleIdentifier, let other = $0.bundleIdentifier { return bundleID == other }
-                    return $0.ownerName == window.ownerName
-                }
-            }
-            assignments[sameApp ?? usableSlots - 1].append(window)
+            // Super Space: windows that do not fit always join the last slot (bottom right in Tile).
+            assignments[usableSlots - 1].append(window)
         }
 
         // New and returning windows get first choice. Moving the last member keeps each group's primary and order.
@@ -2307,6 +2297,17 @@ class AutoTilingService: ObservableObject {
             }
         }
 
+        return assignments
+    }
+
+    /// One window per slot in order; every window that does not fit joins the last slot,
+    /// which is the bottom right one in Tile and the only one in Full.
+    nonisolated static func fillSlotsStackingInLast(_ windows: [WindowInfo], slotCount: Int) -> [[WindowInfo]] {
+        guard slotCount > 0 else { return [] }
+        var assignments: [[WindowInfo]] = Array(repeating: [], count: slotCount)
+        for (index, window) in windows.enumerated() {
+            assignments[min(index, slotCount - 1)].append(window)
+        }
         return assignments
     }
 
