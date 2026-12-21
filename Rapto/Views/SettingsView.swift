@@ -29,7 +29,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     /// The pages Super Space shows, in sidebar order.
-    static let visible: [SettingsTab] = [.general, .layout, .shortcuts, .guide, .about]
+    static let visible: [SettingsTab] = [.general, .layout, .apps, .shortcuts, .guide, .about]
 
     var icon: String {
         switch self {
@@ -151,8 +151,10 @@ struct SettingsView: View {
                         switch selectedTab {
                         case .guide:
                             SuperGuideSettingsView()
-                        case .general, .apps, .whatsNew, .workspaces:
+                        case .general, .whatsNew, .workspaces:
                             SuperGeneralSettingsView()
+                        case .apps:
+                            SuperSpaceAppsSettingsView()
                         case .layout, .behavior, .appearance:
                             SuperLayoutSettingsView()
                         case .shortcuts:

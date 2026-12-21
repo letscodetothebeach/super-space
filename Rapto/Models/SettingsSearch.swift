@@ -233,17 +233,17 @@ enum SettingsSearch {
 
         SettingsSearchEntry(
             id: "apps.ignoredApps",
-            title: "Ignored Apps",
-            subtitle: "Applications Super Space never tiles, snaps or manages",
-            section: "Ignored Apps",
+            title: "Never Tile",
+            subtitle: "Applications Super Space never tiles or moves. Copy the list from Rapto",
+            section: "Never Tile",
             tab: .apps,
-            keywords: ["ignore", "exclude", "skip", "blacklist", "untiled", "leave alone", "app"]
+            keywords: ["never tile", "ignore", "ignored", "exclude", "skip", "blacklist", "untiled", "leave alone", "app", "rapto"]
         ),
         SettingsSearchEntry(
             id: "apps.passthroughApps",
-            title: "Passthrough Apps (Pause Shortcuts)",
-            subtitle: "Disable Super Space's keyboard shortcuts while terminals, Vim, VMs or games are focused",
-            section: "Passthrough Apps",
+            title: "Shortcuts Off",
+            subtitle: "Super Space's keys pass through while terminals, Vim, VMs or games are focused",
+            section: "Shortcuts Off",
             tab: .apps,
             keywords: ["passthrough", "pause", "disable shortcuts", "hotkeys", "vim", "terminal", "iterm", "ghostty", "kitty", "warp", "vm", "parallels", "game"]
         ),
