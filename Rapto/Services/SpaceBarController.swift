@@ -4436,6 +4436,19 @@ final class SpaceBarController: ObservableObject {
             }
         }
         observers.append(screenObserver)
+        // Icons read before the installed apps were known may be a web app's runtime icon
+        let identityObserver = NotificationCenter.default.addObserver(
+            forName: AppIdentity.didChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            guard let controller = self else { return }
+            Task { @MainActor in
+                controller.icons.removeAll()
+                // Redraw even when the bar's windows did not change
+                controller.iconRevision += 1
+                controller.refresh()
+            }
+        }
+        observers.append(identityObserver)
 
         updateTimer()
         updateUserDragLearning(needed: isEnabled)
@@ -5679,7 +5692,9 @@ final class SpaceBarController: ObservableObject {
                     return SpaceBarGlyph(
                         pid: pid,
                         bundleIdentifier: AppBundleLookup.bundleIdentifier(for: runningApp),
-                        appName: windows.first?.ownerName ?? runningApp?.localizedName ?? "App",
+                        // A web app's own name and icon, not those of the runtime it runs from
+                        appName: runningApp.flatMap { AppIdentity.shared.ownApp(of: $0)?.name }
+                            ?? windows.first?.ownerName ?? runningApp?.localizedName ?? "App",
                         icon: icon(for: pid),
                         windows: windows
                     )
@@ -5814,7 +5829,7 @@ final class SpaceBarController: ObservableObject {
             )
             entries.append(WindowSwitcherEntry(
                 window: window.ref,
-                appName: NSRunningApplication(processIdentifier: window.pid)?.localizedName ?? window.ref.ownerName,
+                appName: AppIdentity.shared.name(pid: window.pid) ?? window.ref.ownerName,
                 spaceID: spaceID,
                 displayID: displayID,
                 desktopNumber: desktop.number,
@@ -5988,7 +6003,7 @@ final class SpaceBarController: ObservableObject {
             return cached.image
         }
         let app = NSRunningApplication(processIdentifier: pid)
-        let image = app?.icon
+        let image = app.flatMap { AppIdentity.shared.icon(for: $0) }
             ?? NSImage(named: NSImage.applicationIconName)
             ?? NSImage(size: NSSize(width: 16, height: 16))
         image.size = NSSize(width: 16, height: 16)

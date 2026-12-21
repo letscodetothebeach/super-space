@@ -247,10 +247,7 @@ struct WindowThumbnail: View {
     }
     
     private func getAppIcon() -> NSImage? {
-        guard let app = NSRunningApplication(processIdentifier: window.ownerPID) else {
-            return nil
-        }
-        return app.icon
+        AppIdentity.shared.icon(pid: window.ownerPID)
     }
 }
 

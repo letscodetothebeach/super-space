@@ -40,7 +40,7 @@ extension AppState {
            let bundleID = app.bundleIdentifier,
            AppState.canManageAppRules(forBundleIdentifier: bundleID) {
             frontApp = MenuBarSnapshot.FrontApp(
-                name: app.localizedName ?? bundleID,
+                name: AppIdentity.shared.displayName(for: app),
                 bundleID: bundleID,
                 isIgnored: ignoredApps.contains(bundleID)
             )
