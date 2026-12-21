@@ -2,8 +2,8 @@
 //  SuperSpaceSettingsViews.swift
 //  Rapto
 //
-//  The Super Space Settings pages: General, Layout and Guide. Shortcuts and About reuse
-//  the Rapto views, trimmed.
+//  The Super Space Settings pages: General, Layout (with the Stack Bar section) and Guide.
+//  Shortcuts and About reuse the Rapto views, trimmed.
 //
 
 import SwiftUI
@@ -157,6 +157,8 @@ struct SuperLayoutSettingsView: View {
                         .toggleStyle(.neu)
                 }
             }
+
+            StackBarSettingsSection()
         }
     }
 

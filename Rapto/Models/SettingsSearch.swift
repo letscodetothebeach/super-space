@@ -126,6 +126,14 @@ enum SettingsSearch {
         ),
 
         SettingsSearchEntry(
+            id: "layout.stackBar",
+            title: "Stack Bar",
+            subtitle: "Show the row of app icons on a stacked window, choose its edge, size and transparency",
+            section: "Stack Bar",
+            tab: .layout,
+            keywords: ["indicator", "group", "stack", "icons", "pill", "glass", "liquid glass", "transparent", "transparency", "position", "corner", "edge", "top", "bottom", "left", "right", "size"]
+        ),
+        SettingsSearchEntry(
             id: "behavior.draggingWindows",
             title: "Dragging Windows (Move & Group vs Swap)",
             subtitle: "Choose whether plain drag moves & groups or swaps slots, and which Control / Shift keys apply",
