@@ -261,7 +261,7 @@ struct MenuBarView: View {
               AppState.canManageAppRules(forBundleIdentifier: bundleID) else {
             return nil
         }
-        return (name: app.localizedName ?? bundleID, bundleID: bundleID)
+        return (name: AppIdentity.shared.displayName(for: app), bundleID: bundleID)
     }
 }
 

@@ -301,9 +301,6 @@ class FloatingGroupIndicatorManager {
         }
     }
     
-    /// Cache for app icons (keyed by bundle ID or PID string)
-    private var iconCache: [String: NSImage] = [:]
-    
     /// Cache for last slot state (to avoid unnecessary updates)
     private var lastSlotState: [IndicatorKey: SlotCacheEntry] = [:]
     
@@ -798,29 +795,11 @@ class FloatingGroupIndicatorManager {
         }
     }
     
+    /// By process, not bundle ID: web apps share their runtime's bundle ID but each has its own icon.
     private func getAppIcon(for window: WindowInfo) -> NSImage? {
-        let cacheKey = window.bundleIdentifier ?? "pid-\(window.ownerPID)"
-        
-        if let cachedIcon = iconCache[cacheKey] {
-            return cachedIcon
-        }
-        
-        if let bundleID = window.bundleIdentifier,
-           let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first,
-           let icon = app.icon {
-            iconCache[cacheKey] = icon
-            return icon
-        }
-        
-        if let app = NSRunningApplication(processIdentifier: window.ownerPID),
-           let icon = app.icon {
-            iconCache[cacheKey] = icon
-            return icon
-        }
-        
-        return nil
+        AppIdentity.shared.icon(pid: window.ownerPID)
     }
-    
+
     func hideAll() {
         for window in indicatorWindows.values {
             window.close()

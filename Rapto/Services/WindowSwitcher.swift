@@ -169,7 +169,7 @@ final class WindowSwitcherModel: ObservableObject {
 
     func icon(for pid: pid_t) -> NSImage {
         if let cached = icons[pid] { return cached }
-        let image = NSRunningApplication(processIdentifier: pid)?.icon
+        let image = AppIdentity.shared.icon(pid: pid)
             ?? NSImage(named: NSImage.applicationIconName)
             ?? NSImage()
         icons[pid] = image

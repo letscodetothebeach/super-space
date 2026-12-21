@@ -567,7 +567,7 @@ extension AppState {
     }
 
     func showNotRespondingNotice(for pid: pid_t) {
-        let name = NSRunningApplication(processIdentifier: pid)?.localizedName
+        let name = AppIdentity.shared.name(pid: pid)
         spaceBarController.showNotice(AppResponsiveness.notRespondingMessage(appName: name), on: screenManager.activeScreen())
     }
 

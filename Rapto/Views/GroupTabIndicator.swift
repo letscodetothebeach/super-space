@@ -57,10 +57,7 @@ struct GroupTabIndicator: View {
     
     private func getAppIcon() -> NSImage? {
         guard let window = slot.windows.first else { return nil }
-        guard let app = NSRunningApplication(processIdentifier: window.ownerPID) else {
-            return nil
-        }
-        return app.icon
+        return AppIdentity.shared.icon(pid: window.ownerPID)
     }
 }
 
