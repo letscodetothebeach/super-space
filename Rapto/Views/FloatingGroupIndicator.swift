@@ -172,9 +172,53 @@ nonisolated enum GroupIndicatorLook {
     }
 }
 
+/// Auto-hide timing for one Stack Bar, kept free of timers and the pointer so it can be tested:
+/// feed it where the pointer is and what time it is. A collapsed bar opens once the pointer has
+/// rested on it for `expandDelay`; an open bar closes once the pointer has been away for `collapseDelay`.
+nonisolated struct GroupIndicatorAutoHide: Equatable {
+    enum Phase: Equatable { case collapsed, expanded }
+
+    static let expandDelay: TimeInterval = 0.4
+    static let collapseDelay: TimeInterval = 1.5
+
+    private(set) var phase: Phase = .collapsed
+    private var pointerInside = false
+    /// When the pointer last went in or out.
+    private var since: TimeInterval = 0
+
+    @discardableResult
+    mutating func update(pointerInside inside: Bool, now: TimeInterval) -> Phase {
+        if inside != pointerInside {
+            pointerInside = inside
+            since = now
+        }
+        switch phase {
+        case .collapsed where inside && now - since >= Self.expandDelay:
+            phase = .expanded
+        case .expanded where !inside && now - since >= Self.collapseDelay:
+            phase = .collapsed
+        default:
+            break
+        }
+        return phase
+    }
+}
+
 /// Pure geometry helpers for the floating group indicator, kept side-effect free for unit testing.
 nonisolated enum GroupIndicatorGeometry {
     static let slotMargin: CGFloat = 8
+
+    private static let miniDot: CGFloat = 4
+    private static let miniDotSpacing: CGFloat = 4
+    private static let miniPadding: CGFloat = 3
+
+    /// The collapsed bar: a thin pill with one small dot per window.
+    static func miniBadgeSize(windowCount: Int, orientation: GroupIndicatorOrientation) -> CGSize {
+        let count = CGFloat(max(1, windowCount))
+        let primary = count * miniDot + (count - 1) * miniDotSpacing + (miniPadding + 2) * 2
+        let cross = miniDot + miniPadding * 2
+        return orientation == .horizontal ? CGSize(width: primary, height: cross) : CGSize(width: cross, height: primary)
+    }
 
     static func badgeSize(
         windowCount: Int,
@@ -202,9 +246,12 @@ nonisolated enum GroupIndicatorGeometry {
         primaryScreenHeight: CGFloat,
         windowCount: Int,
         size: GroupIndicatorSize,
-        position: GroupIndicatorPosition
+        position: GroupIndicatorPosition,
+        collapsed: Bool = false
     ) -> NSRect {
-        let badge = badgeSize(windowCount: windowCount, size: size, orientation: position.orientation)
+        let badge = collapsed
+            ? miniBadgeSize(windowCount: windowCount, orientation: position.orientation)
+            : badgeSize(windowCount: windowCount, size: size, orientation: position.orientation)
 
         func centered(_ length: CGFloat, in range: ClosedRange<CGFloat>, on mid: CGFloat) -> CGFloat {
             // A bar longer than the room it has sticks to the leading margin, like a corner bar.
@@ -401,6 +448,11 @@ class FloatingGroupIndicatorManager {
     /// When the cursor left the home area of a dragged indicator
     private var cursorAwaySince: [IndicatorKey: Date] = [:]
     private var returnTimer: Timer?
+    /// Auto-hide state of each bar, and the timer that watches the pointer while auto-hide is on
+    private var autoHideStates: [IndicatorKey: GroupIndicatorAutoHide] = [:]
+    private var autoHideTimer: Timer?
+    /// The pointer counts as on the mini bar a little beyond its few points of size
+    private let autoHideHitSlop: CGFloat = 6
     /// How far around the home position the cursor still counts as "working there"
     private let homeAreaMargin: CGFloat = 60
     /// How long the cursor must stay away from the home area before the indicator returns
@@ -413,6 +465,7 @@ class FloatingGroupIndicatorManager {
         let size: GroupIndicatorSize
         let position: GroupIndicatorPosition
         let transparency: Double
+        let isCollapsed: Bool
         /// Their icons are dimmed
         let notRespondingWindowIDs: [CGWindowID]
     }
@@ -426,6 +479,7 @@ class FloatingGroupIndicatorManager {
             debugLog("FloatingIndicator", "⚠️ updateIndicators() - appState is nil!")
             return 
         }
+        defer { syncAutoHideTimer() }
 
         if appState.isPaused {
             hideAll()
@@ -548,6 +602,7 @@ class FloatingGroupIndicatorManager {
             let size = indicatorSize
             let indicatorPosition = appState.groupIndicatorPosition
             let indicatorTransparency = appState.groupIndicatorTransparency
+            let collapsed = isCollapsed(key: indicatorKey)
 
             // Use primary screen height for CG to AppKit coordinate conversion
             // NSScreen.main changes based on active window, but CG coordinates are always
@@ -558,7 +613,8 @@ class FloatingGroupIndicatorManager {
                 primaryScreenHeight: primaryScreenHeight,
                 windowCount: visibleWindowCount,
                 size: size,
-                position: indicatorPosition
+                position: indicatorPosition,
+                collapsed: collapsed
             )
 
             let slotAppKitFrame = NSRect(
@@ -596,6 +652,7 @@ class FloatingGroupIndicatorManager {
                 size: size,
                 position: indicatorPosition,
                 transparency: indicatorTransparency,
+                isCollapsed: collapsed,
                 notRespondingWindowIDs: zip(stableWindows, notRespondingFlags).compactMap { $1 ? $0.windowID : nil }
             )
             
@@ -687,12 +744,14 @@ class FloatingGroupIndicatorManager {
                 || model.size != indicatorSize
                 || model.position != appState.groupIndicatorPosition
                 || model.transparency != appState.groupIndicatorTransparency
+                || model.isCollapsed != isCollapsed(key: key)
             model.update(
                 items: items,
                 activeWindowID: resolvedActiveID,
                 size: indicatorSize,
                 position: appState.groupIndicatorPosition,
                 transparency: appState.groupIndicatorTransparency,
+                isCollapsed: isCollapsed(key: key),
                 isScrollEnabled: appState.enableScrollToSwitch,
                 onSelect: onSelect,
                 onStep: onStep
@@ -712,6 +771,7 @@ class FloatingGroupIndicatorManager {
             size: indicatorSize,
             position: appState.groupIndicatorPosition,
             transparency: appState.groupIndicatorTransparency,
+            isCollapsed: isCollapsed(key: key),
             isScrollEnabled: appState.enableScrollToSwitch,
             onSelect: onSelect,
             onStep: onStep
@@ -813,6 +873,47 @@ class FloatingGroupIndicatorManager {
 
     // MARK: - Dragging aside
     
+    private func isCollapsed(key: IndicatorKey) -> Bool {
+        guard appState?.groupIndicatorAutoHide == true else { return false }
+        return (autoHideStates[key]?.phase ?? .collapsed) == .collapsed
+    }
+
+    /// Runs while auto-hide is on and a bar exists: watches the pointer, since a non-activating
+    /// panel gets no reliable hover events while it is tiny.
+    private func syncAutoHideTimer() {
+        let needed = appState?.groupIndicatorAutoHide == true && !indicatorWindows.isEmpty
+        if needed {
+            guard autoHideTimer == nil else { return }
+            autoHideTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.tickAutoHide() }
+            }
+        } else {
+            autoHideTimer?.invalidate()
+            autoHideTimer = nil
+            autoHideStates.removeAll()
+        }
+    }
+
+    private func tickAutoHide() {
+        guard appState?.groupIndicatorAutoHide == true else {
+            syncAutoHideTimer()
+            return
+        }
+        let mouse = NSEvent.mouseLocation
+        let now = ProcessInfo.processInfo.systemUptime
+        var changed = false
+        for (key, window) in indicatorWindows where window.isVisible {
+            var state = autoHideStates[key] ?? GroupIndicatorAutoHide()
+            let before = state.phase
+            let inside = window.isBeingDragged
+                || window.frame.insetBy(dx: -autoHideHitSlop, dy: -autoHideHitSlop).contains(mouse)
+            state.update(pointerInside: inside, now: now)
+            autoHideStates[key] = state
+            if state.phase != before { changed = true }
+        }
+        if changed { updateIndicators() }
+    }
+
     private func configureDrag(for window: FloatingGroupIndicatorWindow, key: IndicatorKey, slotFrame: NSRect) {
         window.dragBounds = slotFrame
         window.onDragEnded = { [weak self] origin in
@@ -890,6 +991,7 @@ class FloatingGroupIndicatorManager {
         for key in Array(displacedOrigins.keys) {
             clearDisplacement(for: key)
         }
+        syncAutoHideTimer()
     }
     
     /// Force refresh all indicators by clearing cache
@@ -980,6 +1082,8 @@ final class GroupIndicatorModel: ObservableObject {
     @Published var position: GroupIndicatorPosition
     /// 0 is a solid tint behind the icons, 1 is clear glass.
     @Published var transparency: Double
+    /// Auto-hide: only the thin pill with one dot per window shows.
+    @Published var isCollapsed: Bool
     @Published var isScrollEnabled: Bool
     var orientation: GroupIndicatorOrientation { position.orientation }
     var onSelect: (Int) -> Void
@@ -991,6 +1095,7 @@ final class GroupIndicatorModel: ObservableObject {
         size: GroupIndicatorSize,
         position: GroupIndicatorPosition,
         transparency: Double,
+        isCollapsed: Bool = false,
         isScrollEnabled: Bool,
         onSelect: @escaping (Int) -> Void,
         onStep: @escaping (Int) -> Void
@@ -1000,6 +1105,7 @@ final class GroupIndicatorModel: ObservableObject {
         self.size = size
         self.position = position
         self.transparency = transparency
+        self.isCollapsed = isCollapsed
         self.isScrollEnabled = isScrollEnabled
         self.onSelect = onSelect
         self.onStep = onStep
@@ -1011,6 +1117,7 @@ final class GroupIndicatorModel: ObservableObject {
         size: GroupIndicatorSize,
         position: GroupIndicatorPosition,
         transparency: Double,
+        isCollapsed: Bool = false,
         isScrollEnabled: Bool,
         onSelect: @escaping (Int) -> Void,
         onStep: @escaping (Int) -> Void
@@ -1020,6 +1127,7 @@ final class GroupIndicatorModel: ObservableObject {
         self.size = size
         self.position = position
         self.transparency = transparency
+        self.isCollapsed = isCollapsed
         self.isScrollEnabled = isScrollEnabled
         self.onSelect = onSelect
         self.onStep = onStep
@@ -1074,7 +1182,9 @@ struct GroupIndicatorBadge: View {
 
     var body: some View {
         Group {
-            if model.orientation == .vertical {
+            if model.isCollapsed {
+                miniDots
+            } else if model.orientation == .vertical {
                 VStack(spacing: model.size.iconSpacing) {
                     itemButtons
                 }
@@ -1084,7 +1194,7 @@ struct GroupIndicatorBadge: View {
                 }
             }
         }
-        .padding(model.size.outerPadding)
+        .padding(model.isCollapsed ? 3 : model.size.outerPadding)
         .modifier(StackBarSurface(
             transparency: model.transparency,
             isNeumorphic: isNeumorphic,
@@ -1104,6 +1214,21 @@ struct GroupIndicatorBadge: View {
             }
         }
         .fixedSize()
+    }
+
+    /// The collapsed bar: one dot per window, the active one solid.
+    @ViewBuilder
+    private var miniDots: some View {
+        let dots = ForEach(model.items) { item in
+            Circle()
+                .fill(indicatorAccent.opacity(item.id == model.activeWindowID ? 1 : 0.4))
+                .frame(width: 4, height: 4)
+        }
+        if model.orientation == .vertical {
+            VStack(spacing: 4) { dots }.padding(.vertical, 2)
+        } else {
+            HStack(spacing: 4) { dots }.padding(.horizontal, 2)
+        }
     }
 
     @ViewBuilder

@@ -412,6 +412,72 @@ struct StackBarTests {
         #expect(GroupIndicatorLook.tintOpacity(transparency: 5) == 0)
     }
 
+    @Test("Auto-hide: a collapsed bar opens only after the pointer rests on it")
+    func autoHideExpandsAfterDelay() {
+        var state = GroupIndicatorAutoHide()
+        #expect(state.phase == .collapsed)
+        #expect(state.update(pointerInside: false, now: 0) == .collapsed)
+        #expect(state.update(pointerInside: true, now: 1) == .collapsed)
+        #expect(state.update(pointerInside: true, now: 1 + GroupIndicatorAutoHide.expandDelay - 0.05) == .collapsed)
+        #expect(state.update(pointerInside: true, now: 1 + GroupIndicatorAutoHide.expandDelay + 0.01) == .expanded)
+    }
+
+    @Test("Auto-hide: passing over the mini bar without resting does not open it")
+    func autoHideIgnoresFlyBy() {
+        var state = GroupIndicatorAutoHide()
+        state.update(pointerInside: true, now: 10)
+        state.update(pointerInside: false, now: 10.2)
+        // Back in: the wait starts again from the new entry.
+        state.update(pointerInside: true, now: 10.3)
+        #expect(state.update(pointerInside: true, now: 10.6) == .collapsed)
+        #expect(state.update(pointerInside: true, now: 10.3 + GroupIndicatorAutoHide.expandDelay + 0.01) == .expanded)
+    }
+
+    @Test("Auto-hide: an open bar closes a while after the pointer leaves, and stays open if it comes back")
+    func autoHideCollapsesAfterDelay() {
+        var state = GroupIndicatorAutoHide()
+        state.update(pointerInside: true, now: 0)
+        #expect(state.update(pointerInside: true, now: 1) == .expanded)
+        #expect(state.update(pointerInside: false, now: 2) == .expanded)
+        #expect(state.update(pointerInside: false, now: 2 + GroupIndicatorAutoHide.collapseDelay - 0.1) == .expanded)
+        // The pointer returns in time: the countdown is cancelled.
+        #expect(state.update(pointerInside: true, now: 3.2) == .expanded)
+        #expect(state.update(pointerInside: false, now: 3.4) == .expanded)
+        #expect(state.update(pointerInside: false, now: 3.4 + GroupIndicatorAutoHide.collapseDelay + 0.01) == .collapsed)
+    }
+
+    @Test("Auto-hide delays are the specified short open and slower close")
+    func autoHideDelays() {
+        #expect((0.3...0.5).contains(GroupIndicatorAutoHide.expandDelay))
+        #expect((1.0...2.0).contains(GroupIndicatorAutoHide.collapseDelay))
+    }
+
+    @Test("The mini bar is thin, grows with the window count and stays inside the full bar at every position")
+    func miniBarGeometry() {
+        for position in GroupIndicatorPosition.allCases {
+            let full = cgFrame(position)
+            let mini = GroupIndicatorGeometry.frame(
+                forSlotCG: slot, primaryScreenHeight: screenHeight, windowCount: 3,
+                size: .medium, position: position, collapsed: true
+            )
+            let miniCG = CGRect(x: mini.minX, y: screenHeight - mini.maxY, width: mini.width, height: mini.height)
+            #expect(full.insetBy(dx: -1, dy: -1).contains(miniCG), "\(position) mini bar leaves the full bar")
+            #expect(min(mini.width, mini.height) <= 12)
+        }
+        let two = GroupIndicatorGeometry.miniBadgeSize(windowCount: 2, orientation: .horizontal)
+        let four = GroupIndicatorGeometry.miniBadgeSize(windowCount: 4, orientation: .horizontal)
+        #expect(four.width > two.width && four.height == two.height)
+        let vertical = GroupIndicatorGeometry.miniBadgeSize(windowCount: 2, orientation: .vertical)
+        #expect(vertical.width == two.height && vertical.height == two.width)
+    }
+
+    @Test("Auto-hide is a stored bool and is not in the registered defaults, so it starts off")
+    func autoHideDefaultOff() {
+        #expect(SuperSpaceDefaults.values["groupIndicatorAutoHide"] == nil)
+        #expect(SettingsBackup.settingKeys.contains("groupIndicatorAutoHide"))
+        #expect(SettingsBackup.expectedValueKind(forKey: "groupIndicatorAutoHide") == .bool)
+    }
+
     // No AppState and no register(): both change the defaults of the whole test process,
     // which other suites read (the shortcut preset).
     @Test("Defaults: bar shown, top right, fairly transparent")

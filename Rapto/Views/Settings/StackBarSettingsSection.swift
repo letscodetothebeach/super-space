@@ -19,11 +19,32 @@ struct StackBarSettingsSection: View {
         )
     }
 
+    private func shortcut(for action: HotkeyAction) -> String {
+        appState.currentHotkeyPreset().displayString(for: action) ?? "Not set"
+    }
+
+    private func keyCap(_ text: String) -> some View {
+        Text(text)
+            .font(.callout.monospaced())
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(0.08)))
+    }
+
     var body: some View {
         SettingsSection("Stack Bar", icon: "square.stack") {
             SettingsRow("Show Stack Bar", subtitle: "The row of app icons on a window with a stack. Option+Tab cycles the stack either way") {
                 Toggle("", isOn: isShown)
                     .toggleStyle(.neu)
+            }
+
+            Divider()
+
+            SettingsRow("Cycle the Stack", subtitle: "Next and previous window in the stack of the focused window") {
+                HStack(spacing: 6) {
+                    keyCap(shortcut(for: .cycleGroupForward))
+                    keyCap(shortcut(for: .cycleGroupBackward))
+                }
             }
 
             Divider()
@@ -64,6 +85,14 @@ struct StackBarSettingsSection: View {
                         .frame(width: 40, alignment: .trailing)
                 }
                 .disabled(!isShown.wrappedValue)
+            }
+
+            Divider()
+
+            SettingsRow("Auto-hide", subtitle: "Shrinks to a thin bar. Rest the pointer on it to open it; it closes again a moment after you leave") {
+                Toggle("", isOn: $appState.groupIndicatorAutoHide)
+                    .toggleStyle(.neu)
+                    .disabled(!isShown.wrappedValue)
             }
 
             Divider()

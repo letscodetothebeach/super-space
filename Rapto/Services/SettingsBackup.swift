@@ -44,7 +44,7 @@ nonisolated enum SettingsBackup {
         "defaultModeForNewSpaces", "defaultTemplateForNewSpaces",
         "isGroupingEnabled", "enableScrollToSwitch", "autoGroupSameApp",
         "groupIndicatorSize", "groupIndicatorPosition", "groupIndicatorOrientation", "groupIndicatorsHidden",
-        "groupIndicatorTransparency",
+        "groupIndicatorTransparency", "groupIndicatorAutoHide",
         "swapRequiresOption", "moveRequiresShift", "minimizeOthersOnApply", "snapBackEnabled",
         "autoTilingPreferences", "SUEnableAutomaticChecks",
         // Appearance
@@ -69,7 +69,7 @@ nonisolated enum SettingsBackup {
              "dismissedAutoRearrangeSpacesWarning", "dismissedSeparateSpacesWarning",
              "redirectNewWindowsToAppMonitor",
              "isGroupingEnabled", "enableScrollToSwitch", "autoGroupSameApp",
-             "groupIndicatorsHidden",
+             "groupIndicatorsHidden", "groupIndicatorAutoHide",
              "swapRequiresOption", "moveRequiresShift", "minimizeOthersOnApply", "snapBackEnabled",
              "SUEnableAutomaticChecks",
              "showsSpaceBar", "spaceBarMoveFollowsWindow",

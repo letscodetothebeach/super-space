@@ -713,6 +713,16 @@ class AppState: ObservableObject {
         }
     }
 
+    /// The Stack Bar shrinks to a thin pill and opens while the pointer rests on it.
+    @Published var groupIndicatorAutoHide: Bool = false {
+        didSet {
+            if startsServices {
+                UserDefaults.standard.set(groupIndicatorAutoHide, forKey: "groupIndicatorAutoHide")
+            }
+            groupIndicatorManager?.updateIndicators()
+        }
+    }
+
     /// 0 is a nearly solid tint behind the Stack Bar's icons, 1 is clear glass.
     @Published var groupIndicatorTransparency: Double = GroupIndicatorLook.defaultTransparency {
         didSet {
@@ -1892,6 +1902,10 @@ class AppState: ObservableObject {
         }
         if legacyOrientation != nil && startsServices {
             defaults.removeObject(forKey: "groupIndicatorOrientation")
+        }
+
+        if defaults.object(forKey: "groupIndicatorAutoHide") != nil {
+            groupIndicatorAutoHide = defaults.bool(forKey: "groupIndicatorAutoHide")
         }
 
         if defaults.object(forKey: "groupIndicatorTransparency") != nil {
