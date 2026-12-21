@@ -11,6 +11,40 @@ import Foundation
 import CoreGraphics
 @testable import Rapto
 
+@Suite("Super Space menu bar item")
+struct SuperSpaceMenuBarLabelTests {
+
+    @Test("Tile and Full show their symbol and the desktop number")
+    func layoutAndNumber() {
+        #expect(MenuBarLabelContent.make(hasAccessibility: true, isPaused: false, layout: .tile, desktopNumber: 2)
+            == MenuBarLabelContent(symbol: "rectangle.split.1x2", text: "2"))
+        #expect(MenuBarLabelContent.make(hasAccessibility: true, isPaused: false, layout: .full, desktopNumber: 4)
+            == MenuBarLabelContent(symbol: "rectangle.inset.filled", text: "4"))
+    }
+
+    @Test("Off shows the dashed symbol; a missing desktop number leaves the text empty")
+    func offAndNoNumber() {
+        #expect(MenuBarLabelContent.make(hasAccessibility: true, isPaused: false, layout: nil, desktopNumber: 1)
+            == MenuBarLabelContent(symbol: "rectangle.dashed", text: "1"))
+        #expect(MenuBarLabelContent.make(hasAccessibility: true, isPaused: false, layout: .tile, desktopNumber: nil)
+            == MenuBarLabelContent(symbol: "rectangle.split.1x2", text: ""))
+    }
+
+    @Test("Paused replaces the layout with the pause icon and no number")
+    func paused() {
+        #expect(MenuBarLabelContent.make(hasAccessibility: true, isPaused: true, layout: .full, desktopNumber: 3)
+            == MenuBarLabelContent(symbol: "pause.rectangle", text: ""))
+    }
+
+    @Test("Without window access the warning wins over pause and layout")
+    func noPermission() {
+        #expect(MenuBarLabelContent.make(hasAccessibility: false, isPaused: false, layout: .tile, desktopNumber: 2)
+            == MenuBarLabelContent(symbol: "exclamationmark.triangle.fill", text: ""))
+        #expect(MenuBarLabelContent.make(hasAccessibility: false, isPaused: true, layout: nil, desktopNumber: 2)
+            == MenuBarLabelContent(symbol: "exclamationmark.triangle.fill", text: ""))
+    }
+}
+
 @Suite("Super Space")
 struct SuperSpaceTests {
 
