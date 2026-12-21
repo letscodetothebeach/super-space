@@ -5821,10 +5821,28 @@ final class SpaceBarController: ObservableObject {
                 desktopNumber: desktop.number,
                 isFullScreen: desktop.isFullScreen,
                 isOnCurrentDesktop: desktop.isCurrent,
-                displayName: showsDisplay ? screen(forDisplayID: displayID)?.localizedName : nil
+                displayName: showsDisplay ? screen(forDisplayID: displayID)?.localizedName : nil,
+                position: Self.relativePosition(of: window.cgFrame, on: screen(forDisplayID: displayID))
             ))
         }
         return entries
+    }
+
+    /// A window frame (Core Graphics, top left origin) as a fraction of its display.
+    nonisolated static func relativePosition(of frame: CGRect, on screen: NSScreen?) -> CGRect? {
+        guard let screen,
+              let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else {
+            return nil
+        }
+        let bounds = CGDisplayBounds(number)
+        guard bounds.width > 0, bounds.height > 0 else { return nil }
+        let relative = CGRect(
+            x: (frame.minX - bounds.minX) / bounds.width,
+            y: (frame.minY - bounds.minY) / bounds.height,
+            width: frame.width / bounds.width,
+            height: frame.height / bounds.height
+        )
+        return relative.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
     }
 
     /// Bring one window to the front, switching to its desktop first if that desktop is hidden.

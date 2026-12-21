@@ -231,11 +231,16 @@ class AppState: ObservableObject {
     func autoTilingMaxWindows(forScreenID screenID: String) -> Int? {
         guard let screen = screenManager.screen(for: screenID) else {
             let config = configuration(forSpaceID: spaceManager.currentSpaceID, screenID: screenID)
-            return config.autoTilingMaxWindows
+            return config.autoTilingMaxWindows ?? Self.newDesktopMaxWindows
         }
         let screenSpaceID = spaceID(for: screen)
         let config = configuration(forSpaceID: screenSpaceID, screenID: screenID)
-        return config.autoTilingMaxWindows
+        return config.autoTilingMaxWindows ?? Self.newDesktopMaxWindows
+    }
+
+    /// A desktop with no layout chosen yet gets the one picked for new desktops in Settings.
+    static var newDesktopMaxWindows: Int? {
+        SuperLayout.newDesktopDefault == .full ? 1 : nil
     }
     
     /// Get effective auto-tiling max windows for a screen (per-screen or global fallback)

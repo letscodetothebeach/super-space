@@ -57,124 +57,27 @@ extension AppState {
             menu.addItem(.separator())
         }
 
-        let pauseItem = SpaceBarMenuItem(title: isPaused ? "Resume Rapto" : "Pause Rapto") { [weak self] in
-            self?.isPaused.toggle()
-        }
-        pauseItem.image = NSImage(
-            systemSymbolName: isPaused ? "play.fill" : "pause.fill",
-            accessibilityDescription: isPaused ? "Resume Rapto" : "Pause Rapto"
-        )
-        menu.addItem(pauseItem)
-
-        let flowTitle = shortcutDisplayString(for: .openWindowFlow).map { "Open Window Flow (\($0))" } ?? "Open Window Flow"
-        let flowItem = SpaceBarMenuItem(title: flowTitle) { [weak self] in
-            self?.windowFlow.toggle(onDisplayID: displayID)
-        }
-        flowItem.image = NSImage(
-            systemSymbolName: "rectangle.stack",
-            accessibilityDescription: "Window Flow"
-        )
-        flowItem.isEnabled = !isPaused
-        menu.addItem(flowItem)
-        menu.addItem(.separator())
-
         menu.addItem(.sectionHeader(title: "Desktop \(space.number)"))
 
-        let modeMenu = NSMenu()
-        for option in TilingMode.allCases {
-            let item = SpaceBarMenuItem(title: option.displayName) { [weak self] in
-                self?.spaceBarController.perform(on: space.id, displayID: displayID) {
-                    self?.setMode(option, forSpaceKey: space.key, displayID: displayID)
-                }
+        let current: SuperLayout? = mode == .autoTiling
+            ? ((config.autoTilingMaxWindows ?? AppState.newDesktopMaxWindows) == 1 ? .full : .tile)
+            : nil
+        for layout in SuperLayout.allCases {
+            let item = SpaceBarMenuItem(title: layout.displayName) { [weak self] in
+                self?.setSuperLayout(layout, forSpaceKey: space.key, displayID: displayID)
             }
-            item.state = option == mode ? .on : .off
-            modeMenu.addItem(item)
+            item.state = layout == current ? .on : .off
+            item.image = NSImage(systemSymbolName: layout.symbolName, accessibilityDescription: layout.displayName)
+            item.isEnabled = !isPaused
+            menu.addItem(item)
         }
-        let modeItem = NSMenuItem(title: "Mode: \(mode.displayName)", action: nil, keyEquivalent: "")
-        modeItem.submenu = modeMenu
-        modeItem.isEnabled = !isPaused
-        menu.addItem(modeItem)
-
-        if mode == .manualAssignment {
-            let partitioned = partitionedTemplates(for: screen)
-            let layoutMenu = NSMenu()
-            for template in partitioned.primary {
-                let item = SpaceBarMenuItem(title: template.name) { [weak self] in
-                    self?.spaceBarController.perform(on: space.id, displayID: displayID) {
-                        guard let self, let screen = self.screenManager.screen(forDisplayID: displayID) else { return }
-                        self.applyTemplateToScreen(template: template, screen: screen)
-                    }
-                }
-                item.state = template.id == templateID ? .on : .off
-                layoutMenu.addItem(item)
-            }
-            if !partitioned.ultrawide.isEmpty {
-                layoutMenu.addItem(.separator())
-                let wideMenu = NSMenu()
-                for template in partitioned.ultrawide {
-                    let item = SpaceBarMenuItem(title: template.name) { [weak self] in
-                        self?.spaceBarController.perform(on: space.id, displayID: displayID) {
-                            guard let self, let screen = self.screenManager.screen(forDisplayID: displayID) else { return }
-                            self.applyTemplateToScreen(template: template, screen: screen)
-                        }
-                    }
-                    item.state = template.id == templateID ? .on : .off
-                    wideMenu.addItem(item)
-                }
-                let wideItem = NSMenuItem(title: "Ultrawide", action: nil, keyEquivalent: "")
-                wideItem.submenu = wideMenu
-                layoutMenu.addItem(wideItem)
-            }
-            let templateName = allTemplates.first { $0.id == templateID }?.name ?? "None"
-            let layoutItem = NSMenuItem(title: "Layout: \(templateName)", action: nil, keyEquivalent: "")
-            layoutItem.submenu = layoutMenu
-            layoutItem.isEnabled = !isPaused
-            menu.addItem(layoutItem)
-        } else if mode == .dragSnap {
-            let current = dragSnapTemplate(forSpaceKey: space.key, screenID: screenID)
-            let partitioned = partitionedTemplates(for: screen)
-            let layoutMenu = NSMenu()
-            let standard = SpaceBarMenuItem(title: DragSnapLayoutName.standard) { [weak self] in
-                self?.setDragSnapTemplate(nil, forSpaceKey: space.key, screenID: screenID)
-            }
-            standard.state = current == nil ? .on : .off
-            layoutMenu.addItem(standard)
-            layoutMenu.addItem(.separator())
-            for template in partitioned.primary {
-                let item = SpaceBarMenuItem(title: template.name) { [weak self] in
-                    self?.setDragSnapTemplate(template, forSpaceKey: space.key, screenID: screenID)
-                }
-                item.state = template.id == current?.id ? .on : .off
-                layoutMenu.addItem(item)
-            }
-            if !partitioned.ultrawide.isEmpty {
-                layoutMenu.addItem(.separator())
-                let wideMenu = NSMenu()
-                for template in partitioned.ultrawide {
-                    let item = SpaceBarMenuItem(title: template.name) { [weak self] in
-                        self?.setDragSnapTemplate(template, forSpaceKey: space.key, screenID: screenID)
-                    }
-                    item.state = template.id == current?.id ? .on : .off
-                    wideMenu.addItem(item)
-                }
-                let wideItem = NSMenuItem(title: "Ultrawide", action: nil, keyEquivalent: "")
-                wideItem.submenu = wideMenu
-                layoutMenu.addItem(wideItem)
-            }
-            let layoutItem = NSMenuItem(title: "Layout: \(current?.name ?? DragSnapLayoutName.standard)", action: nil, keyEquivalent: "")
-            layoutItem.submenu = layoutMenu
-            layoutItem.isEnabled = !isPaused
-            menu.addItem(layoutItem)
+        let off = SpaceBarMenuItem(title: "Off") { [weak self] in
+            self?.setMode(.none, forSpaceKey: space.key, displayID: displayID)
         }
-
-        menu.addItem(
-            workspacesItem(
-                for: space,
-                displayID: displayID,
-                isOnScreen: isOnScreen,
-                switcherSnapshotProvider: switcherSnapshotProvider
-            )
-        )
+        off.state = current == nil ? .on : .off
+        off.image = NSImage(systemSymbolName: "rectangle.dashed", accessibilityDescription: "Off")
+        off.isEnabled = !isPaused
+        menu.addItem(off)
 
         if let glyph,
            let appItem = appRulesSubmenuItem(for: glyph) {
@@ -182,51 +85,45 @@ extension AppState {
             menu.addItem(appItem)
         }
 
-        if isOnScreen {
-            menu.addItem(.separator())
-            let overlay = SpaceBarMenuItem(title: "Open Overlay") { [weak self] in
-                guard let self, let screen = self.screenManager.screen(for: screenID) else { return }
-                self.toggleOverlay(on: screen)
-            }
-            overlay.keyEquivalent = "g"
-            overlay.keyEquivalentModifierMask = [.control, .option]
-            overlay.isEnabled = !isPaused && mode != .autoTiling
-            menu.addItem(overlay)
-
-            let restore = SpaceBarMenuItem(title: "Restore Layout") { [weak self] in
-                guard let self, let screen = self.screenManager.screen(for: screenID) else { return }
-                self.restoreLayoutToOriginal(on: screen)
-            }
-            restore.keyEquivalent = "r"
-            restore.keyEquivalentModifierMask = [.control, .option]
-            restore.isEnabled = !isPaused && screenState.isActive && screenState.belongsTo(spaceID: space.key)
-            menu.addItem(restore)
-
-            let fromWindows = SpaceBarMenuItem(title: "Create Layout from Windows") { [weak self] in
-                guard let self else { return }
-                self.createLayoutFromWindowsAskingName(on: self.screenManager.screen(for: screenID))
-            }
-            fromWindows.toolTip = "Saves where the windows on this display are as a new layout"
-            menu.addItem(fromWindows)
-        }
-
         menu.addItem(.separator())
-        let updateVersion = availableUpdateVersion ?? (startsServices ? UpdaterManager.shared.availableUpdateVersion : nil)
-        if let version = updateVersion {
-            menu.addItem(SpaceBarMenuItem(title: "Install Rapto \(version)…") {
-                UpdaterManager.shared.checkForUpdates()
-            })
+        let inspectorTitle = shortcutDisplayString(for: .openWindowSwitcher).map { "Window Inspector (\($0))" } ?? "Window Inspector"
+        let inspector = SpaceBarMenuItem(title: inspectorTitle) { [weak self] in
+            self?.windowSwitcher.toggle()
         }
+        inspector.isEnabled = !isPaused
+        menu.addItem(inspector)
+
+        let pauseItem = SpaceBarMenuItem(title: isPaused ? "Resume Super Space" : "Pause Super Space") { [weak self] in
+            self?.isPaused.toggle()
+        }
+        menu.addItem(pauseItem)
         let settings = SpaceBarMenuItem(title: "Settings…") { [weak self] in
             guard let self else { return }
             SettingsWindowController.shared.showSettings(appState: self)
         }
         settings.keyEquivalent = ","
         menu.addItem(settings)
-        menu.addItem(SpaceBarMenuItem(title: "Quit Rapto") {
+        menu.addItem(SpaceBarMenuItem(title: "Quit Super Space") {
             NSApplication.shared.terminate(nil)
         })
         return menu
+    }
+
+    /// Full or Tile for one desktop, now if it is on screen, else for when it is next shown.
+    func setSuperLayout(_ layout: SuperLayout, forSpaceKey spaceKey: String, displayID: String) {
+        guard let screen = screenManager.screen(forDisplayID: displayID) else { return }
+        if spaceID(for: screen) != spaceKey {
+            spaceManager.refresh()
+        }
+        if spaceID(for: screen) == spaceKey {
+            setSuperLayout(layout, for: screen)
+            return
+        }
+        let screenID = screenManager.identifier(for: screen)
+        var config = configuration(forSpaceID: spaceKey, screenID: screenID)
+        config.mode = .autoTiling
+        config.autoTilingMaxWindows = layout.maxWindows
+        setConfiguration(config, forSpaceID: spaceKey, screenID: screenID)
     }
 
     /// Open a saved workspace on this desktop or a new one, or save what is on screen.

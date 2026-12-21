@@ -87,13 +87,8 @@ struct RaptoApp: App {
                     appState.checkAndShowOnboardingIfNeeded()
                 }
         } label: {
-            if !appState.hasAccessibilityPermission {
-                Image(systemName: "exclamationmark.triangle.fill")
-            } else if appState.isPaused {
-                Image("MenuBarIconPaused")
-            } else {
-                Image("MenuBarIcon")
-            }
+            MenuBarStatusLabel()
+                .environmentObject(appState)
         }
         .menuBarExtraStyle(.menu)
         .onChange(of: appState.isOverlayVisible) { _, isVisible in
@@ -185,228 +180,76 @@ struct MenuBarView: View {
             Divider()
         }
 
-        Button {
-            appState.isPaused.toggle()
-        } label: {
-            Label(
-                appState.isPaused ? "Resume Rapto" : "Pause Rapto",
-                systemImage: appState.isPaused ? "play.fill" : "pause.fill"
-            )
-        }
-
-        Divider()
-
-        Section("\(appState.spaceManager.currentSpaceDisplayName)") {
-            if isMultiMonitor {
-                let screenInfoArray = appState.screenManager.allScreenInfo()
-                ForEach(Array(screenInfoArray.enumerated()), id: \.element.id) { _, screenInfo in
-                    let screenMode = appState.mode(for: screenInfo.screen)
-                    let screenID = appState.screenManager.identifier(for: screenInfo.screen)
-                    let screenTemplateName = templateName(forScreenID: screenID, screen: screenInfo.screen)
-                    let displayID = appState.screenManager.displayIdentifier(for: screenInfo.screen)
-                    let screenSpaceName = spaceName(forDisplayID: displayID)
-                    
-                    Menu("\(screenInfo.name) (\(screenSpaceName)): \(screenMode.displayName)") {
-                        ForEach(TilingMode.allCases) { mode in
-                            Toggle(mode.displayName, isOn: Binding(
-                                get: { mode == screenMode },
-                                set: { _ in appState.setMode(mode, for: screenInfo.screen) }
-                            ))
-                        }
-                        
-                        if screenMode == .manualAssignment {
-                            let partitioned = appState.partitionedTemplates(for: screenInfo.screen)
-                            Divider()
-                            Menu("Layout: \(screenTemplateName)") {
-                                ForEach(partitioned.primary) { template in
-                                    Toggle(template.name, isOn: Binding(
-                                        get: { template.name == screenTemplateName },
-                                        set: { _ in appState.applyTemplateToScreen(template: template, screen: screenInfo.screen) }
-                                    ))
-                                }
-                                if !partitioned.ultrawide.isEmpty {
-                                    Divider()
-                                    Menu("Ultrawide") {
-                                        ForEach(partitioned.ultrawide) { template in
-                                            Toggle(template.name, isOn: Binding(
-                                                get: { template.name == screenTemplateName },
-                                                set: { _ in appState.applyTemplateToScreen(template: template, screen: screenInfo.screen) }
-                                            ))
-                                        }
-                                    }
-                                }
-                            }
-                        } else if screenMode == .dragSnap {
-                            Divider()
-                            DragSnapLayoutMenu(appState: appState, screen: screenInfo.screen)
+        ForEach(appState.screenManager.allScreenInfo(), id: \.id) { screenInfo in
+            let screen = screenInfo.screen
+            let layout = appState.superLayout(for: screen)
+            let displayID = appState.screenManager.displayIdentifier(for: screen)
+            let desktop = appState.spaceBarController.desktopSummary(forDisplayID: displayID)
+                .map { "Desktop \($0.currentNumber)" } ?? spaceName(forDisplayID: displayID)
+            let title = isMultiMonitor ? "\(screenInfo.name) · \(desktop)" : desktop
+            Section(title) {
+                Picker(selection: Binding(
+                    get: { layout?.rawValue ?? "off" },
+                    set: { value in
+                        if let next = SuperLayout(rawValue: value) {
+                            appState.setSuperLayout(next, for: screen)
+                        } else {
+                            appState.turnOffTiling(for: screen)
                         }
                     }
-                    .disabled(appState.isPaused)
-                }
-            } else {
-                Menu("Mode: \(appState.currentMode.displayName)") {
-                    ForEach(TilingMode.allCases) { mode in
-                        Button(mode.displayName) {
-                            appState.currentMode = mode
-                        }
-                    }
+                )) {
+                    Text("Tile").tag(SuperLayout.tile.rawValue)
+                    Text("Full").tag(SuperLayout.full.rawValue)
+                    Text("Off").tag("off")
+                } label: {
+                    Text("Layout: \(layout?.displayName ?? "Off")")
                 }
                 .disabled(appState.isPaused)
-                
-                if appState.currentMode == .manualAssignment {
-                    let partitioned = appState.partitionedTemplates(for: appState.screenManager.activeScreen())
-                    Menu("Layout: \(currentTemplateName)") {
-                        ForEach(partitioned.primary) { template in
-                            Button(template.name) {
-                                appState.applyTemplateDirectly(templateID: template.id)
-                            }
-                        }
-                        if !partitioned.ultrawide.isEmpty {
-                            Divider()
-                            Menu("Ultrawide") {
-                                ForEach(partitioned.ultrawide) { template in
-                                    Button(template.name) {
-                                        appState.applyTemplateDirectly(templateID: template.id)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    .disabled(appState.isPaused)
-                } else if appState.currentMode == .dragSnap {
-                    DragSnapLayoutMenu(appState: appState, screen: appState.screenManager.activeScreen())
-                        .disabled(appState.isPaused)
-                }
             }
         }
-        
+
         Divider()
-        
-        Section("Quick Actions") {
-            Button {
-                appState.windowFlow.toggle()
-            } label: {
-                let shortcut = appState.shortcutDisplayString(for: .openWindowFlow)
-                Label(
-                    shortcut.map { "Open Window Flow (\($0))" } ?? "Open Window Flow",
-                    systemImage: "rectangle.stack"
-                )
-            }
-            .disabled(appState.isPaused)
 
-            Button("Open Overlay") {
-                appState.toggleOverlay()
-            }
-            .keyboardShortcut("g", modifiers: [.control, .option])
-            // The focused screen can change between drawing the menu and the click.
-            // toggleOverlay checks the actual target when invoked.
-            .disabled(appState.isPaused || appState.screenManager.allScreens().allSatisfy {
-                appState.mode(for: $0) == .autoTiling
-            })
-            
-            Button("Restore Layout") {
-                appState.restoreLayoutToOriginal()
-            }
-            .keyboardShortcut("r", modifiers: [.control, .option])
-            .disabled(appState.isPaused || !appState.screenManager.allScreens().contains { screen in
-                let state = appState.layoutManager.state(forScreenID: appState.screenManager.identifier(for: screen))
-                return state.isActive && state.belongsTo(spaceID: appState.spaceID(for: screen))
-            })
-            
-            Button("Create Layout from Windows") {
-                appState.createLayoutFromWindowsAskingName()
-            }
-            
-            Menu("Workspaces") {
-                Button("Save as Workspace…") {
-                    appState.saveWorkspaceFromScreen()
-                }
-                if !appState.workspaces.isEmpty {
-                    Divider()
-                    ForEach(appState.workspaces) { workspace in
-                        Button(workspace.name) {
-                            appState.requestOpenWorkspace(workspace)
-                        }
-                        .disabled(appState.isPaused)
-                    }
-                    Menu("Close Workspace") {
-                        ForEach(appState.workspaces) { workspace in
-                            Button(workspace.name) {
-                                appState.closeWorkspace(workspace)
-                            }
-                        }
-                    }
-                    .disabled(appState.isPaused)
-                    Divider()
-                    Menu("Rename Workspace") {
-                        ForEach(appState.workspaces) { workspace in
-                            Button(workspace.name) {
-                                appState.renameWorkspace(workspace)
-                            }
-                        }
-                    }
-                    Menu("Delete Workspace") {
-                        ForEach(appState.workspaces) { workspace in
-                            Button(workspace.name) {
-                                appState.deleteWorkspace(workspace)
-                            }
-                        }
-                    }
-                }
-            }
-
-            if let frontApp = frontmostControllableApp {
-                Menu(frontApp.name) {
-                    Toggle("Always Ignore \(frontApp.name)", isOn: Binding(
-                        get: { appState.ignoredApps.contains(frontApp.bundleID) },
-                        set: { shouldIgnore in
-                            if shouldIgnore {
-                                appState.addIgnoredApp(frontApp.bundleID)
-                            } else {
-                                appState.removeIgnoredApp(frontApp.bundleID)
-                            }
-                        }
-                    ))
-
-                    Toggle("Pause Shortcuts in \(frontApp.name)", isOn: Binding(
-                        get: { appState.passthroughApps.contains(frontApp.bundleID) },
-                        set: { shouldPause in
-                            if shouldPause {
-                                appState.addPassthroughApp(frontApp.bundleID)
-                            } else {
-                                appState.removePassthroughApp(frontApp.bundleID)
-                            }
-                        }
-                    ))
-                }
-            }
+        Button {
+            appState.windowSwitcher.toggle()
+        } label: {
+            let shortcut = appState.shortcutDisplayString(for: .openWindowSwitcher)
+            Text(shortcut.map { "Window Inspector (\($0))" } ?? "Window Inspector")
         }
-        
+        .disabled(appState.isPaused)
+
+        if let frontApp = frontmostControllableApp {
+            Toggle("Never Tile \(frontApp.name)", isOn: Binding(
+                get: { appState.ignoredApps.contains(frontApp.bundleID) },
+                set: { shouldIgnore in
+                    if shouldIgnore {
+                        appState.addIgnoredApp(frontApp.bundleID)
+                    } else {
+                        appState.removeIgnoredApp(frontApp.bundleID)
+                    }
+                }
+            ))
+        }
+
         Divider()
 
-        Toggle("Desktops Bar", isOn: Binding(
+        Button(appState.isPaused ? "Resume Super Space" : "Pause Super Space") {
+            appState.isPaused.toggle()
+        }
+
+        Toggle("Space Dock", isOn: Binding(
             get: { appState.showsSpaceBar },
             set: { appState.showsSpaceBar = $0 }
         ))
-
-        if appState.showsSpaceBar {
-            Button("Hide Menu Bar Icon") {
-                appState.showsMenuBarIcon = false
-            }
-        }
 
         Button("Settings...") {
             SettingsWindowController.shared.showSettings(appState: appState)
         }
         .keyboardShortcut(",", modifiers: .command)
-        
-        Button(updater.availableUpdateVersion.map { "Install Rapto \($0)…" } ?? "Check for Updates...") {
-            UpdaterManager.shared.checkForUpdates()
-        }
-        
+
         Divider()
-        
-        Button("Quit Rapto") {
+
+        Button("Quit Super Space") {
             NSApplication.shared.terminate(nil)
         }
         .keyboardShortcut("q")
@@ -419,5 +262,57 @@ struct MenuBarView: View {
             return nil
         }
         return (name: app.localizedName ?? bundleID, bundleID: bundleID)
+    }
+}
+
+/// The menu bar item: the layout of the desktop being worked on and its number, e.g. a split
+/// icon and "2" for Tile on Desktop 2. Redrawn when the desktop, display focus or layout changes.
+struct MenuBarStatusLabel: View {
+    @EnvironmentObject var appState: AppState
+    @State private var refresh = 0
+
+    private var status: (symbol: String, text: String) {
+        _ = refresh
+        if !appState.hasAccessibilityPermission {
+            return ("exclamationmark.triangle.fill", "")
+        }
+        if appState.isPaused {
+            return ("pause.rectangle", "")
+        }
+        let screen = appState.screenForAction()
+        let displayID = appState.screenManager.displayIdentifier(for: screen)
+        let number = appState.spaceBarController.desktopSummary(forDisplayID: displayID)?.currentNumber
+        let symbol: String
+        switch appState.superLayout(for: screen) {
+        case .tile: symbol = "rectangle.split.1x2"
+        case .full: symbol = "rectangle.inset.filled"
+        case nil: symbol = "rectangle.dashed"
+        }
+        return (symbol, number.map(String.init) ?? "")
+    }
+
+    var body: some View {
+        let status = status
+        HStack(spacing: 3) {
+            Image(systemName: status.symbol)
+            if !status.text.isEmpty {
+                Text(status.text)
+                    .monospacedDigit()
+            }
+        }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.activeSpaceDidChangeNotification)) { _ in
+            bumpSoon()
+        }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)) { _ in
+            bumpSoon()
+        }
+        .onReceive(appState.objectWillChange) { _ in
+            bumpSoon()
+        }
+    }
+
+    /// The desktop list settles a moment after macOS reports the change.
+    private func bumpSoon() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { refresh &+= 1 }
     }
 }

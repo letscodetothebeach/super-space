@@ -17,6 +17,7 @@ import Carbon
 enum SettingsTab: String, CaseIterable, Identifiable {
     case guide = "Guide"
     case general = "General"
+    case layout = "Layout"
     case behavior = "Behavior"
     case appearance = "Appearance"
     case apps = "Apps"
@@ -27,10 +28,14 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    /// The pages Super Space shows, in sidebar order.
+    static let visible: [SettingsTab] = [.general, .layout, .shortcuts, .guide, .about]
+
     var icon: String {
         switch self {
         case .guide: return "compass.drawing"
         case .general: return "gearshape"
+        case .layout: return "rectangle.split.2x1"
         case .behavior: return "slider.horizontal.3"
         case .appearance: return "paintbrush"
         case .apps: return "app.badge.checkmark"
@@ -102,47 +107,11 @@ struct SettingsView: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: AppSpacing.sm) {
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(themeManager.current.palette.textSecondaryColor)
-
-                    TextField("Search…", text: $navigation.searchQuery)
-                        .textFieldStyle(.plain)
-                        .font(.subheadline)
-                        .focused($isSearchFocused)
-                        .onKeyPress(.escape) {
-                            if !navigation.searchQuery.isEmpty {
-                                navigation.searchQuery = ""
-                                return .handled
-                            }
-                            isSearchFocused = false
-                            return .ignored
-                        }
-
-                    if !navigation.searchQuery.isEmpty {
-                        Button {
-                            navigation.searchQuery = ""
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 12))
-                                .foregroundStyle(themeManager.current.palette.textSecondaryColor)
-                        }
-                        .buttonStyle(.plain)
-                        .help("Clear search")
-                    }
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .neuInset(cornerRadius: AppRadius.md)
-
                 VStack(alignment: .leading, spacing: AppSpacing.xs) {
-                    ForEach(SettingsTab.allCases) { tab in
+                    ForEach(SettingsTab.visible) { tab in
                         SettingsSidebarRow(
                             tab: tab,
-                            badgeText: (tab == .guide && !appState.hasCompletedSetupGuide)
-                                ? "\(appState.setupGuideCompletedStepsCount)/4"
-                                : nil,
+                            badgeText: nil,
                             isSelected: !isSearching && selectedTab == tab
                         ) {
                             navigation.searchQuery = ""
@@ -181,21 +150,13 @@ struct SettingsView: View {
                     } else {
                         switch selectedTab {
                         case .guide:
-                            GuideSettingsView()
-                        case .general:
-                            GeneralSettingsView()
-                        case .behavior:
-                            BehaviorSettingsView()
-                        case .appearance:
-                            AppearanceSettingsView()
-                        case .apps:
-                            AppsSettingsView()
+                            SuperGuideSettingsView()
+                        case .general, .apps, .whatsNew, .workspaces:
+                            SuperGeneralSettingsView()
+                        case .layout, .behavior, .appearance:
+                            SuperLayoutSettingsView()
                         case .shortcuts:
                             ShortcutsSettingsView(directional: appState.hotkeyManager.directional)
-                        case .workspaces:
-                            WorkspacesSettingsView()
-                        case .whatsNew:
-                            WhatsNewSettingsView()
                         case .about:
                             AboutSettingsView()
                         }
@@ -555,7 +516,7 @@ private struct AccessibilityWarningBanner: View {
 }
 
 /// Shown only while macOS's own window tiling is on
-private struct MacTilingWarning: View {
+struct MacTilingWarning: View {
     @State private var enabled = MacOSTiling.enabledOptions()
 
     var body: some View {
@@ -1080,183 +1041,49 @@ struct ShortcutsSettingsView: View {
             }
             .padding(.bottom, 24)
 
-            SettingsSection("Shortcut Style", icon: "keyboard") {
-                HStack(spacing: 16) {
-                    PresetOptionButton(
-                        title: "Rapto",
-                        subtitle: "⌃⌥ + Arrows",
-                        icon: "square.grid.3x3",
-                        isSelected: shortcuts.type == .rapto,
-                        action: { apply(HotkeyPresetState(selecting: .rapto)) }
-                    )
-
-                    PresetOptionButton(
-                        title: "Vim Style",
-                        subtitle: "⌥ + H/J/K/L",
-                        icon: "keyboard",
-                        isSelected: shortcuts.type == .vimStyle,
-                        action: { apply(HotkeyPresetState(selecting: .vimStyle)) }
-                    )
-                }
-                .disabled(readOnly)
-
-                if appState.shortcutRecoveryState != nil && appState.profileRecoveryNotice == nil {
-                    SettingsRecoveryWarning(message: ShortcutMessages.recovery)
-                } else if !readOnly && shortcuts.type == .custom {
-                    HStack(spacing: 8) {
-                        Image(systemName: "info.circle.fill")
-                            .foregroundStyle(.neuWarning)
-                        Text("Some shortcuts have been customized. Changes are saved automatically.")
-                            .font(.caption)
-                            .foregroundStyle(.neuTextSecondary)
-                    }
-                    .padding(.top, 8)
-                }
+            if appState.shortcutRecoveryState != nil && appState.profileRecoveryNotice == nil {
+                SettingsRecoveryWarning(message: ShortcutMessages.recovery)
+                    .padding(.bottom, 16)
             }
 
-            SettingsSection("Window Focus", icon: "arrow.up.left.and.arrow.down.right") {
-                EditableHotkeyRow(action: .focusLeft, binding: currentBinding(for: .focusLeft), onBindingChanged: { updateBinding(.focusLeft, $0) })
-                Divider()
-                EditableHotkeyRow(action: .focusRight, binding: currentBinding(for: .focusRight), onBindingChanged: { updateBinding(.focusRight, $0) })
-                Divider()
+            SettingsSection("Focus", icon: "arrow.up.left.and.arrow.down.right") {
                 EditableHotkeyRow(action: .focusUp, binding: currentBinding(for: .focusUp), onBindingChanged: { updateBinding(.focusUp, $0) })
+                Divider()
+                EditableHotkeyRow(action: .focusLeft, binding: currentBinding(for: .focusLeft), onBindingChanged: { updateBinding(.focusLeft, $0) })
                 Divider()
                 EditableHotkeyRow(action: .focusDown, binding: currentBinding(for: .focusDown), onBindingChanged: { updateBinding(.focusDown, $0) })
                 Divider()
-                EditableHotkeyRow(action: .openWindowSwitcher, binding: currentBinding(for: .openWindowSwitcher), onBindingChanged: { updateBinding(.openWindowSwitcher, $0) })
-                Divider()
-                EditableHotkeyRow(action: .openWindowFlow, binding: currentBinding(for: .openWindowFlow), onBindingChanged: { updateBinding(.openWindowFlow, $0) })
+                EditableHotkeyRow(action: .focusRight, binding: currentBinding(for: .focusRight), onBindingChanged: { updateBinding(.focusRight, $0) })
             }
 
-            SettingsSection("Window Swap", icon: "arrow.left.arrow.right") {
-                EditableHotkeyRow(action: .swapLeft, binding: currentBinding(for: .swapLeft), onBindingChanged: { updateBinding(.swapLeft, $0) })
-                Divider()
-                EditableHotkeyRow(action: .swapRight, binding: currentBinding(for: .swapRight), onBindingChanged: { updateBinding(.swapRight, $0) })
-                Divider()
+            SettingsSection("Swap", icon: "arrow.left.arrow.right") {
                 EditableHotkeyRow(action: .swapUp, binding: currentBinding(for: .swapUp), onBindingChanged: { updateBinding(.swapUp, $0) })
                 Divider()
+                EditableHotkeyRow(action: .swapLeft, binding: currentBinding(for: .swapLeft), onBindingChanged: { updateBinding(.swapLeft, $0) })
+                Divider()
                 EditableHotkeyRow(action: .swapDown, binding: currentBinding(for: .swapDown), onBindingChanged: { updateBinding(.swapDown, $0) })
+                Divider()
+                EditableHotkeyRow(action: .swapRight, binding: currentBinding(for: .swapRight), onBindingChanged: { updateBinding(.swapRight, $0) })
             }
 
-            SettingsSection("Window Move", icon: "arrow.right.to.line") {
-                EditableHotkeyRow(action: .moveLeft, binding: currentBinding(for: .moveLeft), onBindingChanged: { updateBinding(.moveLeft, $0) })
+            SettingsSection("Layout and Inspector", icon: "rectangle.split.2x1") {
+                EditableHotkeyRow(action: .toggleLayout, binding: currentBinding(for: .toggleLayout), onBindingChanged: { updateBinding(.toggleLayout, $0) })
                 Divider()
-                EditableHotkeyRow(action: .moveRight, binding: currentBinding(for: .moveRight), onBindingChanged: { updateBinding(.moveRight, $0) })
-                Divider()
-                EditableHotkeyRow(action: .moveUp, binding: currentBinding(for: .moveUp), onBindingChanged: { updateBinding(.moveUp, $0) })
-                Divider()
-                EditableHotkeyRow(action: .moveDown, binding: currentBinding(for: .moveDown), onBindingChanged: { updateBinding(.moveDown, $0) })
+                EditableHotkeyRow(action: .openWindowSwitcher, binding: currentBinding(for: .openWindowSwitcher), onBindingChanged: { updateBinding(.openWindowSwitcher, $0) })
             }
 
-            SettingsSection("Resize Slots", icon: "arrow.up.left.and.down.right.magnifyingglass") {
-                EditableHotkeyRow(action: .resizeShrinkWidth, binding: currentBinding(for: .resizeShrinkWidth), onBindingChanged: { updateBinding(.resizeShrinkWidth, $0) })
+            SettingsSection("Desktops", icon: "rectangle.stack") {
+                EditableHotkeyRow(action: .switchToPreviousDesktop, binding: currentBinding(for: .switchToPreviousDesktop), onBindingChanged: { updateBinding(.switchToPreviousDesktop, $0) })
                 Divider()
-                EditableHotkeyRow(action: .resizeGrowWidth, binding: currentBinding(for: .resizeGrowWidth), onBindingChanged: { updateBinding(.resizeGrowWidth, $0) })
+                EditableHotkeyRow(action: .switchToNextDesktop, binding: currentBinding(for: .switchToNextDesktop), onBindingChanged: { updateBinding(.switchToNextDesktop, $0) })
                 Divider()
-                EditableHotkeyRow(action: .resizeShrinkHeight, binding: currentBinding(for: .resizeShrinkHeight), onBindingChanged: { updateBinding(.resizeShrinkHeight, $0) })
-                Divider()
-                EditableHotkeyRow(action: .resizeGrowHeight, binding: currentBinding(for: .resizeGrowHeight), onBindingChanged: { updateBinding(.resizeGrowHeight, $0) })
-            }
-
-            SettingsSection("Mode Selection", icon: "rectangle.3.group") {
-                EditableHotkeyRow(action: .cycleLayout, binding: currentBinding(for: .cycleLayout), onBindingChanged: { updateBinding(.cycleLayout, $0) })
-                Divider()
-                EditableHotkeyRow(action: .switchToManual, binding: currentBinding(for: .switchToManual), onBindingChanged: { updateBinding(.switchToManual, $0) })
-                Divider()
-                EditableHotkeyRow(action: .switchToAuto, binding: currentBinding(for: .switchToAuto), onBindingChanged: { updateBinding(.switchToAuto, $0) })
-                Divider()
-                EditableHotkeyRow(action: .switchToDragSnap, binding: currentBinding(for: .switchToDragSnap), onBindingChanged: { updateBinding(.switchToDragSnap, $0) })
-            }
-
-            SettingsSection("Layout & Mode", icon: "square.grid.3x3") {
-                EditableHotkeyRow(action: .openOverlay, binding: currentBinding(for: .openOverlay), onBindingChanged: { updateBinding(.openOverlay, $0) })
-                Divider()
-                EditableHotkeyRow(action: .toggleFloat, binding: currentBinding(for: .toggleFloat), onBindingChanged: { updateBinding(.toggleFloat, $0) })
-                Divider()
-                EditableHotkeyRow(action: .toggleFullscreen, binding: currentBinding(for: .toggleFullscreen), onBindingChanged: { updateBinding(.toggleFullscreen, $0) })
-                Divider()
-                EditableHotkeyRow(action: .restoreLayout, binding: currentBinding(for: .restoreLayout), onBindingChanged: { updateBinding(.restoreLayout, $0) })
-            }
-
-            SettingsSection("Window Groups", icon: "arrow.triangle.2.circlepath") {
-                EditableHotkeyRow(action: .toggleGroupWindows, binding: currentBinding(for: .toggleGroupWindows), onBindingChanged: { updateBinding(.toggleGroupWindows, $0) })
-                Divider()
-                EditableHotkeyRow(action: .cycleGroupForward, binding: currentBinding(for: .cycleGroupForward), onBindingChanged: { updateBinding(.cycleGroupForward, $0) })
-                Divider()
-                EditableHotkeyRow(action: .toggleGroupIndicators, binding: currentBinding(for: .toggleGroupIndicators), onBindingChanged: { updateBinding(.toggleGroupIndicators, $0) })
-            }
-
-            SettingsSection("Focus Slots", icon: "number.square") {
-                DisclosureGroup("Slot Shortcuts (1-9)") {
+                DisclosureGroup("Desktop 1 to 9") {
                     VStack(spacing: 0) {
-                        EditableHotkeyRow(action: .focusSlot1, binding: currentBinding(for: .focusSlot1), onBindingChanged: { updateBinding(.focusSlot1, $0) })
-                        Divider()
-                        EditableHotkeyRow(action: .focusSlot2, binding: currentBinding(for: .focusSlot2), onBindingChanged: { updateBinding(.focusSlot2, $0) })
-                        Divider()
-                        EditableHotkeyRow(action: .focusSlot3, binding: currentBinding(for: .focusSlot3), onBindingChanged: { updateBinding(.focusSlot3, $0) })
-                        Divider()
-                        EditableHotkeyRow(action: .focusSlot4, binding: currentBinding(for: .focusSlot4), onBindingChanged: { updateBinding(.focusSlot4, $0) })
-                        Divider()
-                        EditableHotkeyRow(action: .focusSlot5, binding: currentBinding(for: .focusSlot5), onBindingChanged: { updateBinding(.focusSlot5, $0) })
-                        Divider()
-                        EditableHotkeyRow(action: .focusSlot6, binding: currentBinding(for: .focusSlot6), onBindingChanged: { updateBinding(.focusSlot6, $0) })
-                        Divider()
-                        EditableHotkeyRow(action: .focusSlot7, binding: currentBinding(for: .focusSlot7), onBindingChanged: { updateBinding(.focusSlot7, $0) })
-                        Divider()
-                        EditableHotkeyRow(action: .focusSlot8, binding: currentBinding(for: .focusSlot8), onBindingChanged: { updateBinding(.focusSlot8, $0) })
-                        Divider()
-                        EditableHotkeyRow(action: .focusSlot9, binding: currentBinding(for: .focusSlot9), onBindingChanged: { updateBinding(.focusSlot9, $0) })
-                    }
-                }
-            }
-
-            SettingsSection("Move Window to Desktop", icon: "macwindow.on.rectangle") {
-                EditableHotkeyRow(action: .moveToPreviousDesktop, binding: currentBinding(for: .moveToPreviousDesktop), onBindingChanged: { updateBinding(.moveToPreviousDesktop, $0) })
-                Divider()
-                EditableHotkeyRow(action: .moveToNextDesktop, binding: currentBinding(for: .moveToNextDesktop), onBindingChanged: { updateBinding(.moveToNextDesktop, $0) })
-                Divider()
-                DisclosureGroup("Desktop Shortcuts (1-9)") {
-                    VStack(spacing: 0) {
-                        ForEach(Array(HotkeyAction.moveToDesktopNumbered.enumerated()), id: \.element) { index, action in
+                        ForEach(Array(HotkeyAction.switchToDesktopNumbered.enumerated()), id: \.element) { index, action in
                             if index > 0 { Divider() }
                             EditableHotkeyRow(action: action, binding: currentBinding(for: action), onBindingChanged: { updateBinding(action, $0) })
                         }
                     }
-                }
-            }
-
-            if NSScreen.screens.count > 1 {
-                SettingsSection("Multi-Monitor", icon: "display.2") {
-                    EditableHotkeyRow(action: .moveToScreenLeft, binding: currentBinding(for: .moveToScreenLeft), onBindingChanged: { updateBinding(.moveToScreenLeft, $0) })
-                    Divider()
-                    EditableHotkeyRow(action: .moveToScreenRight, binding: currentBinding(for: .moveToScreenRight), onBindingChanged: { updateBinding(.moveToScreenRight, $0) })
-                }
-            }
-
-            SettingsSection("Template Shortcuts", icon: "square.on.square") {
-                Text("Assign custom shortcuts to apply templates:")
-                    .font(.callout)
-                    .foregroundStyle(.neuTextSecondary)
-                    .padding(.bottom, 8)
-
-                ForEach(appState.listedTemplates) { template in
-                    TemplateShortcutRow(template: template)
-
-                    if template.id != appState.listedTemplates.last?.id {
-                        Divider()
-                    }
-                }
-            }
-
-            SettingsSection("Passthrough Apps", icon: "keyboard.badge.ellipsis") {
-                SettingsRow(
-                    "Pause Shortcuts in Specific Apps",
-                    subtitle: "Manage terminals, Vim, VMs and games where Rapto pauses its keyboard shortcuts"
-                ) {
-                    Button("Open Apps") {
-                        SettingsNavigation.shared.selectedTab = .apps
-                    }
-                    .buttonStyle(.neu)
                 }
             }
         }

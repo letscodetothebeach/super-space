@@ -136,6 +136,12 @@ struct WindowSwitcherView: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
+            WindowPositionMap(
+                position: entry.position,
+                label: entry.isFullScreen ? "FS" : "\(entry.desktopNumber)",
+                isCurrent: entry.isOnCurrentDesktop,
+                isSelected: isSelected
+            )
             if index < 9 {
                 Text("⌘\(index + 1)")
                     .font(.system(size: 11, weight: .medium, design: .rounded))
@@ -180,5 +186,42 @@ struct WindowSwitcherView: View {
             parts.append(displayName)
         }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// A small picture of the display with the window's place on it, and the desktop number.
+struct WindowPositionMap: View {
+    let position: CGRect?
+    let label: String
+    let isCurrent: Bool
+    let isSelected: Bool
+
+    private static let size = CGSize(width: 44, height: 28)
+
+    var body: some View {
+        let screen = RoundedRectangle(cornerRadius: 4, style: .continuous)
+        ZStack(alignment: .topLeading) {
+            screen
+                .fill(Color.primary.opacity(0.06))
+                .overlay(screen.strokeBorder(Color.primary.opacity(isCurrent ? 0.45 : 0.2), lineWidth: 0.75))
+            if let position {
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(Color.accentColor.opacity(isSelected ? 0.9 : 0.6))
+                    .frame(
+                        width: max(3, position.width * Self.size.width - 2),
+                        height: max(3, position.height * Self.size.height - 2)
+                    )
+                    .offset(x: position.minX * Self.size.width + 1, y: position.minY * Self.size.height + 1)
+            }
+            Text(label)
+                .font(.system(size: 9, weight: .bold, design: .rounded))
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 3)
+                .background(Capsule().fill(.background.opacity(0.8)))
+                .frame(width: Self.size.width, height: Self.size.height, alignment: .bottomTrailing)
+                .padding(2)
+        }
+        .frame(width: Self.size.width, height: Self.size.height)
+        .help(isCurrent ? "On the desktop you are on" : "Desktop \(label)")
     }
 }

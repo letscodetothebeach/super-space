@@ -29,6 +29,8 @@ struct WindowSwitcherEntry: Identifiable {
     let displayName: String?
     /// The title read through Accessibility, when the window list did not have one.
     var resolvedTitle: String?
+    /// Where the window sits on its display, 0 to 1 from the top left; drawn as a small map.
+    var position: CGRect? = nil
 
     var id: CGWindowID { window.windowID }
     var title: String {

@@ -22,6 +22,13 @@ enum SuperLayout: String, CaseIterable, Identifiable {
     /// The most slots Tile ever opens.
     static let tileSlots = 3
 
+    static let newDesktopKey = "newDesktopLayout"
+
+    /// The layout of a desktop that has none of its own yet. Off is `defaultModeForNewSpaces == .none`.
+    static var newDesktopDefault: SuperLayout {
+        UserDefaults.standard.string(forKey: newDesktopKey).flatMap(SuperLayout.init(rawValue:)) ?? .tile
+    }
+
     var displayName: String {
         switch self {
         case .full: return "Full"
@@ -61,7 +68,7 @@ extension AppState {
         if mode(for: screen) != .autoTiling {
             setMode(.autoTiling, for: screen)
         }
-        setAutoTilingMaxWindows(layout == .full ? 1 : nil, forScreenID: screenID)
+        setAutoTilingMaxWindows(layout.maxWindows, forScreenID: screenID)
         objectWillChange.send()
     }
 
