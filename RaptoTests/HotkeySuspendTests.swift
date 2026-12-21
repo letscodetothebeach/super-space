@@ -98,3 +98,75 @@ struct HotkeySuspendTests {
         }
     }
 }
+
+@MainActor
+@Suite("Pause shortcut")
+struct PauseShortcutTests {
+    /// F12 with every modifier: no other test in this target uses it.
+    private let modifiers = UInt32(cmdKey | optionKey | controlKey | shiftKey)
+    private var key: UInt32 { UInt32(kVK_F12) }
+
+    @Test("Pause stays registered while hotkeys are suspended for Pause, and other hotkeys stay off")
+    func keptWhilePaused() {
+        let manager = HotkeyManager()
+        manager.registerPauseToggleHotkey(keyCode: key, modifiers: modifiers) {}
+        manager.suspendHotkeys(keepingPauseToggle: true)
+        #expect(manager.hasPauseToggleHotkey)
+        #expect(manager.registeredActions.isEmpty)
+
+        manager.resumeHotkeys()
+        #expect(manager.hasPauseToggleHotkey)
+        manager.unregisterPauseToggleHotkey()
+        #expect(!manager.hasPauseToggleHotkey)
+    }
+
+    @Test("Suspending for a passthrough app releases Pause, and resume registers it again")
+    func releasedForPassthrough() {
+        let manager = HotkeyManager()
+        manager.registerPauseToggleHotkey(keyCode: key, modifiers: modifiers) {}
+        manager.suspendHotkeys()
+        #expect(!manager.hasPauseToggleHotkey)
+
+        manager.resumeHotkeys()
+        #expect(manager.hasPauseToggleHotkey)
+        manager.unregisterPauseToggleHotkey()
+    }
+
+    @Test("Registering Pause again while paused keeps it working, as a preset change does")
+    func reregisteredWhilePaused() {
+        let manager = HotkeyManager()
+        manager.registerPauseToggleHotkey(keyCode: key, modifiers: modifiers) {}
+        manager.suspendHotkeys(keepingPauseToggle: true)
+        manager.registerPauseToggleHotkey(keyCode: key, modifiers: modifiers) {}
+        #expect(manager.hasPauseToggleHotkey)
+
+        manager.resumeHotkeys()
+        manager.unregisterPauseToggleHotkey()
+        #expect(!manager.hasPauseToggleHotkey)
+    }
+
+    @Test("Recording a shortcut releases Pause while suspended, and pausing again keeps it")
+    func keepFlagFollowsRecording() {
+        let manager = HotkeyManager()
+        manager.registerPauseToggleHotkey(keyCode: key, modifiers: modifiers) {}
+        manager.suspendHotkeys(keepingPauseToggle: true)
+        manager.setPauseToggleKept(false)
+        #expect(!manager.hasPauseToggleHotkey)
+
+        manager.setPauseToggleKept(true)
+        #expect(manager.hasPauseToggleHotkey)
+        manager.resumeHotkeys()
+        manager.unregisterPauseToggleHotkey()
+    }
+
+    @Test("Shortcut labels for the new actions and the layout toggle come from the Super Space preset")
+    func labels() {
+        let preset = HotkeyPreset.superSpace
+        #expect(preset.displayString(for: .togglePause) == "⌥⇧P")
+        #expect(preset.displayString(for: .cycleSuperLayout) == "⌥⇧F")
+        #expect(preset.displayString(for: .toggleLayout) == "⌥F")
+        #expect(preset.displayString(for: .cycleGroupForward) == "⌥Tab")
+        #expect(preset.displayString(for: .cycleGroupBackward) == "⌥⇧Tab")
+        #expect(preset.displayString(for: .openWindowSwitcher) == nil)
+    }
+}

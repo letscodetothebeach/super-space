@@ -43,6 +43,16 @@ enum SuperLayout: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The next step of the layout cycle: Tile, then Full, then Off (nil), then Tile again.
+    /// A desktop that is not on Auto Tiling counts as Off.
+    nonisolated static func next(after current: SuperLayout?) -> SuperLayout? {
+        switch current {
+        case .tile: return .full
+        case .full: return nil
+        case nil: return .tile
+        }
+    }
+
     var symbolName: String {
         switch self {
         case .full: return "rectangle.inset.filled"
@@ -91,6 +101,19 @@ extension AppState {
         let next: SuperLayout = superLayout(for: screen) == .tile ? .full : .tile
         setSuperLayout(next, for: screen)
         debugLog("SuperSpace", "Layout on \(screen.localizedName): \(next.displayName)")
+    }
+
+    /// Tile → Full → Off → Tile on the desktop being worked on, on the same display as the layout toggle.
+    func cycleSuperLayout() {
+        guard !isPaused else { return }
+        let screen = screenForAction()
+        let next = SuperLayout.next(after: superLayout(for: screen))
+        if let next {
+            setSuperLayout(next, for: screen)
+        } else {
+            turnOffTiling(for: screen)
+        }
+        debugLog("SuperSpace", "Layout on \(screen.localizedName): \(next?.displayName ?? "Off")")
     }
 
     // MARK: - Focus and swap
@@ -178,6 +201,17 @@ extension AppState {
         if let binding = preset.bindings[.toggleLayout] {
             hotkeyManager.registerAdditionalHotkeyWithID(keyCode: binding.keyCode, modifiers: binding.modifiers) { [weak self] in
                 Task { @MainActor in self?.toggleSuperLayout() }
+            }
+        }
+        if let binding = preset.bindings[.cycleSuperLayout] {
+            hotkeyManager.registerAdditionalHotkeyWithID(keyCode: binding.keyCode, modifiers: binding.modifiers) { [weak self] in
+                Task { @MainActor in self?.cycleSuperLayout() }
+            }
+        }
+        // Same path as the menu's Pause item. Kept registered while paused, see HotkeyManager.registerPauseToggleHotkey.
+        if let binding = preset.bindings[.togglePause] {
+            hotkeyManager.registerPauseToggleHotkey(keyCode: binding.keyCode, modifiers: binding.modifiers) { [weak self] in
+                Task { @MainActor in self?.isPaused.toggle() }
             }
         }
         var desktops: [(HotkeyAction, SpaceBarMoveTarget)] = [

@@ -11,6 +11,7 @@ the first open-source release. Earlier releases, 2.0 to 5.76, are described on
 ## [Unreleased]
 
 ### Added
+- Add Super Space shortcuts: Option+Tab and Option+Shift+Tab cycle the stack of the focused slot, Option+Shift+P pauses or resumes Super Space (kept registered while paused), Option+Shift+F cycles Tile, Full and Off. `HotkeyPreset.displayString(for:)` returns any action's label.
 - Add Debug-only `rapto config apply <path>` for full or partial TOML profiles, including 12 directional shortcuts, with verified JSON backups, conflict checks and best-effort rollback on failure.
 - Add Debug-only `rapto config validate <path>` and `rapto config apply <path> --dry-run` for local TOML validation and read-only previews with local overrides and shortcut conflict checks.
 - Add Debug-only `rapto config dump [path]` for deterministic, read-only TOML export of portable settings and directional shortcuts.

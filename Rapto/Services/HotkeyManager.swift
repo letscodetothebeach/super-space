@@ -56,7 +56,13 @@ class HotkeyManager {
     private var storedModeCycleHotkey: StoredHotkeyInfo?
     private var storedFullscreenHotkey: StoredHotkeyInfo?
     private var storedRestoreLayoutHotkey: StoredHotkeyInfo?
-    
+
+    /// The Pause/Resume shortcut. Pausing suspends every other hotkey, so this one stays registered
+    /// while suspended only if `keepsPauseToggleWhileSuspended` is set (see `suspendHotkeys(keepingPauseToggle:)`).
+    private var pauseToggleHotkey: HotkeyEntry?
+    private var storedPauseToggleHotkey: StoredHotkeyInfo?
+    private var keepsPauseToggleWhileSuspended = false
+
     /// Handlers for resume (stored separately as closures can't be easily stored with specific params)
     private var windowMoveHandler: ((MoveToScreenDirection) -> Void)?
     private var resizeHandler: ((ResizeDirection) -> Void)?
@@ -92,7 +98,7 @@ class HotkeyManager {
     }
     
     private func handleHotkeyEvent(_ event: EventRef?) {
-        guard !isSuspended, let event else { return }
+        guard let event else { return }
         
         var hotKeyID = EventHotKeyID()
         GetEventParameter(
@@ -105,6 +111,14 @@ class HotkeyManager {
             &hotKeyID
         )
         
+        // Registered only when it should fire, so it can be handled while the other hotkeys are suspended
+        if let entry = pauseToggleHotkey, entry.id == hotKeyID.id {
+            entry.handler()
+            return
+        }
+
+        guard !isSuspended else { return }
+
         if hotKeyID.id == 1 {
             eventHandler?()
             return
@@ -195,6 +209,7 @@ class HotkeyManager {
     /// Unregisters every Carbon hotkey registered by this manager and removes its event handler.
     func unregisterAllHotkeys() {
         unregisterActiveHotkeys()
+        unregisterPauseToggleHotkey()
         
         if let handlerRef = eventHandlerRef {
             RemoveEventHandler(handlerRef)
@@ -283,13 +298,16 @@ class HotkeyManager {
     
     /// Suspend all hotkeys (unregister temporarily) for passthrough mode
     /// Key events will pass through to the focused application
-    func suspendHotkeys() {
+    /// - Parameter keepingPauseToggle: keep the Pause/Resume shortcut registered, so Resume still works while paused.
+    func suspendHotkeys(keepingPauseToggle: Bool = false) {
         guard !isSuspended else { return }
-        
+
         debugLog("HotkeyManager", " Suspending all hotkeys for passthrough")
         isSuspended = true
         unregisterActiveHotkeys()
         // The stored registrations stay, so resumeHotkeys() can register them again
+        keepsPauseToggleWhileSuspended = keepingPauseToggle
+        syncPauseToggleHotkey()
     }
     
     func resumeHotkeys() {
@@ -297,6 +315,8 @@ class HotkeyManager {
         
         debugLog("HotkeyManager", " Resuming all hotkeys")
         isSuspended = false
+        keepsPauseToggleWhileSuspended = false
+        syncPauseToggleHotkey()
         
         if let stored = storedMainHotkey {
             registerHotkeyInternal(keyCode: stored.keyCode, modifiers: stored.modifiers, handler: stored.handler)
@@ -365,6 +385,46 @@ class HotkeyManager {
         }
     }
     
+    // MARK: - Pause Shortcut
+
+    /// Registers the Pause/Resume shortcut. It is kept while suspended only when the caller asks for it.
+    func registerPauseToggleHotkey(keyCode: UInt32, modifiers: UInt32, handler: @escaping () -> Void) {
+        unregisterPauseToggleHotkey()
+        storedPauseToggleHotkey = StoredHotkeyInfo(keyCode: keyCode, modifiers: modifiers, handler: handler)
+        syncPauseToggleHotkey()
+    }
+
+    /// Releases the Pause/Resume shortcut. The keep flag is left alone: it follows Pause, not the registration.
+    func unregisterPauseToggleHotkey() {
+        if let entry = pauseToggleHotkey {
+            UnregisterEventHotKey(entry.ref)
+            pauseToggleHotkey = nil
+        }
+        storedPauseToggleHotkey = nil
+    }
+
+    /// Whether the Pause/Resume shortcut is registered with the system right now.
+    var hasPauseToggleHotkey: Bool { pauseToggleHotkey != nil }
+
+    /// Keeps or releases the Pause/Resume shortcut while hotkeys are suspended, as Pause starts and ends.
+    func setPauseToggleKept(_ kept: Bool) {
+        keepsPauseToggleWhileSuspended = kept
+        syncPauseToggleHotkey()
+    }
+
+    /// Registers the Pause/Resume shortcut when it is wanted and not yet registered, and releases it otherwise.
+    private func syncPauseToggleHotkey() {
+        let wanted = storedPauseToggleHotkey != nil && (!isSuspended || keepsPauseToggleWhileSuspended)
+        if wanted, pauseToggleHotkey == nil, let stored = storedPauseToggleHotkey {
+            if let ref = registerAdditionalHotkey(keyCode: stored.keyCode, modifiers: stored.modifiers, handler: stored.handler) {
+                pauseToggleHotkey = HotkeyEntry(id: nextHotkeyID - 1, ref: ref, handler: stored.handler)
+            }
+        } else if !wanted, let entry = pauseToggleHotkey {
+            UnregisterEventHotKey(entry.ref)
+            pauseToggleHotkey = nil
+        }
+    }
+
     /// Internal register without storing (used by initial registration and resume)
     private func registerHotkeyInternal(keyCode: UInt32, modifiers: UInt32, handler: @escaping () -> Void) {
         if let ref = hotkeyRef {
@@ -423,25 +483,28 @@ class HotkeyManager {
         modifiers: UInt32 = UInt32(controlKey),
         handler: @escaping () -> Void
     ) {
+        registerGroupCyclingHotkeys([(keyCode: keyCode, modifiers: modifiers, handler: handler)])
+    }
+
+    /// Registers the group cycling keys, each with its own handler, and replaces any earlier ones.
+    /// All of them are registered again on resume.
+    func registerGroupCyclingHotkeys(_ keys: [(keyCode: UInt32, modifiers: UInt32, handler: () -> Void)]) {
         unregisterGroupCyclingHotkeys()
-        
-        storedAdditionalHotkeys = [
-            StoredHotkeyInfo(keyCode: keyCode, modifiers: modifiers, handler: handler)
-        ]
-        
+
+        storedAdditionalHotkeys = keys.map {
+            StoredHotkeyInfo(keyCode: $0.keyCode, modifiers: $0.modifiers, handler: $0.handler)
+        }
+
         guard !isSuspended else { return }
-        
-        if let ref = registerAdditionalHotkey(
-            keyCode: keyCode,
-            modifiers: modifiers,
-            handler: handler
-        ) {
-            let entry = HotkeyEntry(
-                id: nextHotkeyID - 1,
-                ref: ref,
-                handler: handler
-            )
-            additionalHotkeys.append(entry)
+
+        for stored in storedAdditionalHotkeys {
+            if let ref = registerAdditionalHotkey(
+                keyCode: stored.keyCode,
+                modifiers: stored.modifiers,
+                handler: stored.handler
+            ) {
+                additionalHotkeys.append(HotkeyEntry(id: nextHotkeyID - 1, ref: ref, handler: stored.handler))
+            }
         }
     }
     

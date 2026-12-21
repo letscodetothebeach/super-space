@@ -1068,10 +1068,16 @@ struct ShortcutsSettingsView: View {
                 EditableHotkeyRow(action: .swapRight, binding: currentBinding(for: .swapRight), onBindingChanged: { updateBinding(.swapRight, $0) })
             }
 
-            SettingsSection("Layout and Inspector", icon: "rectangle.split.2x1") {
+            SettingsSection("Layout", icon: "rectangle.split.2x1") {
                 EditableHotkeyRow(action: .toggleLayout, binding: currentBinding(for: .toggleLayout), onBindingChanged: { updateBinding(.toggleLayout, $0) })
                 Divider()
-                EditableHotkeyRow(action: .openWindowSwitcher, binding: currentBinding(for: .openWindowSwitcher), onBindingChanged: { updateBinding(.openWindowSwitcher, $0) })
+                EditableHotkeyRow(action: .cycleSuperLayout, binding: currentBinding(for: .cycleSuperLayout), onBindingChanged: { updateBinding(.cycleSuperLayout, $0) })
+            }
+
+            SettingsSection("Stack", icon: "square.stack") {
+                EditableHotkeyRow(action: .cycleGroupForward, binding: currentBinding(for: .cycleGroupForward), onBindingChanged: { updateBinding(.cycleGroupForward, $0) })
+                Divider()
+                EditableHotkeyRow(action: .cycleGroupBackward, binding: currentBinding(for: .cycleGroupBackward), onBindingChanged: { updateBinding(.cycleGroupBackward, $0) })
             }
 
             SettingsSection("Desktops", icon: "rectangle.stack") {
@@ -1087,6 +1093,9 @@ struct ShortcutsSettingsView: View {
                         }
                     }
                 }
+            }
+            SettingsSection("Pause", icon: "pause.circle") {
+                EditableHotkeyRow(action: .togglePause, binding: currentBinding(for: .togglePause), onBindingChanged: { updateBinding(.togglePause, $0) })
             }
         }
         .environment(\.shortcutRowsContext, rowsContext)

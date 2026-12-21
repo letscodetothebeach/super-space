@@ -101,20 +101,27 @@ extension AppState {
         }
     }
 
+    /// Registers the stack keys of the preset: next and previous window in the focused slot's stack.
     func updateGroupCyclingHotkey(using preset: HotkeyPreset? = nil) {
-        guard isGroupingEnabled,
-              let forward = (preset ?? currentHotkeyPreset()).bindings[.cycleGroupForward] else {
+        let resolved = preset ?? currentHotkeyPreset()
+        var keys: [(keyCode: UInt32, modifiers: UInt32, handler: () -> Void)] = []
+        if isGroupingEnabled {
+            if let forward = resolved.bindings[.cycleGroupForward] {
+                keys.append((forward.keyCode, forward.modifiers, { [weak self] in
+                    Task { @MainActor in self?.cycleActiveWindowGroup(direction: .forward) }
+                }))
+            }
+            if let backward = resolved.bindings[.cycleGroupBackward] {
+                keys.append((backward.keyCode, backward.modifiers, { [weak self] in
+                    Task { @MainActor in self?.cycleActiveWindowGroup(direction: .backward) }
+                }))
+            }
+        }
+        guard !keys.isEmpty else {
             hotkeyManager.unregisterGroupCyclingHotkeys()
             return
         }
-        hotkeyManager.registerGroupCyclingHotkey(
-            keyCode: forward.keyCode,
-            modifiers: forward.modifiers
-        ) { [weak self] in
-            Task { @MainActor in
-                self?.cycleActiveWindowGroup(direction: .forward)
-            }
-        }
+        hotkeyManager.registerGroupCyclingHotkeys(keys)
     }
 
     func updateMultiMonitorHotkeys(using preset: HotkeyPreset? = nil) {
@@ -321,7 +328,7 @@ extension AppState {
         // MARK: - Workaround: delayed window order within one app
         // Cause: WindowServer can still report the old order after a raise.
         // Context: The app stays active, so no activation will refresh the highlight.
-        if focusedWindow.ownerPID == windowToRaise.ownerPID && !groupIndicatorsHidden {
+        if focusedWindow.ownerPID == windowToRaise.ownerPID {
             debounceIndicatorUpdate()
         }
         return .performed("Switched to \(windowToRaise.ownerName)")
@@ -1117,6 +1124,7 @@ extension AppState {
         hotkeyManager.unregisterTemplateHotkey(templateID: floatingID)
         hotkeyManager.unregisterWindowMoveHotkeys()
         hotkeyManager.unregisterGroupCyclingHotkeys()
+        hotkeyManager.unregisterPauseToggleHotkey()
         hotkeyManager.unregisterMainHotkey()
         hotkeyManager.unregisterResizeHotkeys()
         hotkeyManager.directional.reset()
