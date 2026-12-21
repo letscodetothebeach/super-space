@@ -161,6 +161,71 @@ struct SuperSpaceTests {
         )
         #expect(slept >= 2 * 0.25)
     }
+
+    // MARK: Tile memory
+
+    private func restore(_ remembered: [[CGWindowID]], _ current: [CGWindowID]) -> [[CGWindowID]] {
+        AutoTilingService.restoredTileSlots(
+            remembered: remembered, current: current, slotCount: min(current.count, SuperLayout.tileSlots)
+        )
+    }
+
+    @Test("Back to Tile: the same windows go back to their slots and stack positions")
+    func tileMemorySameWindows() {
+        let remembered: [[CGWindowID]] = [[3], [1], [5, 2, 4]]
+        #expect(restore(remembered, [5, 4, 3, 2, 1]) == remembered)
+    }
+
+    @Test("Back to Tile: a closed window's slot takes the next window from the stack")
+    func tileMemoryOneClosed() {
+        #expect(restore([[3], [1], [5, 2, 4]], [5, 4, 3, 2]) == [[3], [4], [5, 2]])
+        #expect(restore([[3], [1], [2]], [3, 2]) == [[3], [2]])
+    }
+
+    @Test("Back to Tile: a window opened meanwhile fills an empty slot, else joins the last stack")
+    func tileMemoryNewWindow() {
+        #expect(restore([[3], [1]], [9, 3, 1]) == [[3], [1], [9]])
+        #expect(restore([[3], [1], [2]], [9, 3, 2, 1]) == [[3], [1], [2, 9]])
+    }
+
+    @Test("Back to Tile: an emptied slot takes the newest window that has no place")
+    func tileMemorySlotEmptied() {
+        #expect(restore([[3], [1], [2]], [9, 8, 3, 2]) == [[3], [9], [2, 8]])
+        #expect(restore([[3], [1], [2]], [9, 2]) == [[9], [2]])
+    }
+
+    @Test("Back to Tile: more windows than slots stack in the bottom right slot")
+    func tileMemoryMoreWindowsThanSlots() {
+        let slots = restore([[1], [2], [3, 4]], [9, 8, 4, 3, 2, 1])
+        #expect(slots == [[1], [2], [3, 4, 9, 8]])
+        #expect(slots.map(\.count).dropLast().allSatisfy { $0 == 1 })
+    }
+
+    @Test("Full stacks the focused window first, then the Tile order")
+    func fullStackOrder() {
+        let tile: [[CGWindowID]] = [[3], [1], [5, 2]]
+        #expect(AutoTilingService.fullStackOrder(tileSlots: tile, focused: 2, current: [9, 5, 3, 2, 1])
+            == [2, 3, 1, 5, 9])
+        #expect(AutoTilingService.fullStackOrder(tileSlots: tile, focused: nil, current: [5, 3, 1])
+            == [3, 1, 5])
+    }
+
+    @Test("Toggling Full and Tile again and again keeps the same arrangement")
+    func repeatedTogglesAreStable() {
+        let current: [CGWindowID] = [6, 5, 4, 3, 2, 1]
+        var memory: [[CGWindowID]] = [[4], [1], [6, 2, 3, 5]]
+        var fullStacks: [[CGWindowID]] = []
+        for _ in 0..<5 {
+            let full = AutoTilingService.fullStackOrder(tileSlots: memory, focused: 1, current: current)
+            fullStacks.append(full)
+            // Full -> Tile, then the next leave remembers what was laid out
+            let tile = restore(memory, full.sorted(by: >))
+            #expect(tile == [[4], [1], [6, 2, 3, 5]])
+            memory = tile
+        }
+        #expect(fullStacks.allSatisfy { $0 == fullStacks[0] })
+        #expect(fullStacks.first == [1, 4, 6, 2, 3, 5])
+    }
 }
 
 @Suite("Apps page lists")

@@ -65,6 +65,11 @@ extension AppState {
     func setSuperLayout(_ layout: SuperLayout, for screen: NSScreen) {
         guard !isPaused else { return }
         let screenID = screenManager.identifier(for: screen)
+        let previous = superLayout(for: screen)
+        if previous != layout {
+            // Leaving Tile remembers where every window was; coming back puts them there again.
+            autoTilingService?.superLayoutWillChange(forScreenID: screenID, wasTile: previous == .tile, toTile: layout == .tile)
+        }
         if mode(for: screen) != .autoTiling {
             setMode(.autoTiling, for: screen)
         }
