@@ -99,6 +99,25 @@ struct SuperSpaceTests {
         #expect(abs(released - 10) < 0.01)
     }
 
+    @Test("Fast drags most of the way, then lets go where the drag ended", arguments: [false, true])
+    func fastDrag(modern: Bool) {
+        var events: [CGEvent] = []
+        DockSpaceSwipe.sendFlick(
+            towardHigherIndex: true, count: 1, at: nil, modern: modern, velocity: 40,
+            dragFraction: 0.75, dragTime: 0.05, emit: { events.append($0) }, sleep: { _ in }
+        )
+        let swipes = events.filter { $0.getIntegerValueField(CGEventField(rawValue: 55)!) == 30 }
+        let phases = swipes.map { $0.getIntegerValueField(CGEventField(rawValue: 132)!) }
+        #expect(phases.first == 1 && phases.last == 4 && phases.dropFirst().dropLast().allSatisfy { $0 == 2 })
+        #expect(swipes.count >= 6)
+        if modern {
+            // Read back from the trackpad payload; the macOS 26 event does not keep it in memory.
+            let progress = swipes.map { abs($0.getDoubleValueField(CGEventField(rawValue: 124)!)) }
+            #expect(progress == progress.sorted())
+            #expect(abs((progress.last ?? 0) - 0.75) < 0.001)
+        }
+    }
+
     @Test("Several desktops wait for each slide before the next flick")
     func flickJump() {
         var slept: TimeInterval = 0

@@ -35,9 +35,21 @@ enum DesktopSwitchAnimation: String, CaseIterable, Identifiable {
         if tuned > 0 { return tuned }
         switch self {
         case .off: return nil
-        case .fast: return 24
+        case .fast: return 40
         case .normal: return 10
         case .slow: return 4
+        }
+    }
+
+    /// How far the flick drags the desktop itself before letting go (0 to 1), and over how long.
+    /// The Dock then slides only the rest, so a long, quick drag looks nearly instant but still moves.
+    var drag: (fraction: Double, time: TimeInterval) {
+        let defaults = UserDefaults.standard
+        let fraction = defaults.object(forKey: "desktopSwitchDrag." + rawValue) as? Double
+        let time = defaults.object(forKey: "desktopSwitchDragTime." + rawValue) as? Double
+        switch self {
+        case .fast: return (fraction ?? 0.75, time ?? 0.05)
+        default: return (fraction ?? 0, time ?? 0)
         }
     }
 

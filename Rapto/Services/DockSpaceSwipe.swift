@@ -21,13 +21,15 @@ enum DockSpaceSwipe {
     /// animation setting on, each swipe is driven like a finger on the trackpad over the chosen time.
     static func post(towardHigherIndex: Bool, count: Int, at location: CGPoint?) {
         let modern = needsTrackpadPayload
-        let velocity = DesktopSwitchAnimation.current.releaseVelocity
+        let animation = DesktopSwitchAnimation.current
+        let velocity = animation.releaseVelocity
+        let drag = animation.drag
         DispatchQueue.global(qos: .userInteractive).async {
             let emit: (CGEvent) -> Void = { $0.post(tap: .cgSessionEventTap) }
             if let velocity {
                 sendFlick(
                     towardHigherIndex: towardHigherIndex, count: count, at: location, modern: modern,
-                    velocity: velocity, emit: emit
+                    velocity: velocity, dragFraction: drag.fraction, dragTime: drag.time, emit: emit
                 )
             } else {
                 send(towardHigherIndex: towardHigherIndex, count: count, at: location, modern: modern, emit: emit)
@@ -60,10 +62,14 @@ enum DockSpaceSwipe {
     //          start in place; only the release velocity differs.
     static func sendFlick(
         towardHigherIndex: Bool, count: Int, at location: CGPoint?, modern: Bool,
-        velocity: Double, emit: (CGEvent) -> Void, sleep: (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) }
+        velocity: Double, dragFraction: Double = 0, dragTime: TimeInterval = 0,
+        emit: (CGEvent) -> Void, sleep: (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) }
     ) {
         guard count > 0 else { return }
         let sign = modern ? modernSign(towardHigherIndex: towardHigherIndex) : (towardHigherIndex ? 1.0 : -1.0)
+        let fraction = min(max(dragFraction, 0), 0.95)
+        // One drag report per ~8 ms, like a trackpad.
+        let dragSteps = fraction > 0 ? max(2, Int((dragTime / Self.flickStep).rounded())) : 0
         for swipe in 0..<count {
             // The Dock ignores a new swipe while the slide before it is still running.
             if swipe > 0 { sleep(1 / max(velocity, 1) + Self.pauseBetweenSwipes) }
@@ -74,7 +80,19 @@ enum DockSpaceSwipe {
                 }
                 sleep(Self.flickStep)
             }
-            if let ended = animatedEvent(phase: .ended, progress: sign * minimalProgress, velocity: sign * velocity,
+            var progress = minimalProgress
+            if dragSteps > 0 {
+                for step in 1...dragSteps {
+                    let linear = Double(step) / Double(dragSteps)
+                    progress = max(minimalProgress, fraction * (1 - pow(1 - linear, 2)))
+                    if let moved = animatedEvent(phase: .changed, progress: sign * progress, velocity: 0,
+                                                 towardHigherIndex: towardHigherIndex, modern: modern) {
+                        emitWithCompanion(moved, at: location, emit: emit)
+                    }
+                    sleep(dragTime / Double(dragSteps))
+                }
+            }
+            if let ended = animatedEvent(phase: .ended, progress: sign * progress, velocity: sign * velocity,
                                          towardHigherIndex: towardHigherIndex, modern: modern) {
                 emitWithCompanion(ended, at: location, emit: emit)
             }
