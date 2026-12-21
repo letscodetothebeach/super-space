@@ -74,18 +74,6 @@ struct SuperGeneralSettingsView: View {
                     .disabled(!appState.showsSpaceBar)
                 }
 
-                Divider()
-
-                SettingsRow("Menu Bar Icon", subtitle: appState.showsSpaceBar
-                            ? "The Space Dock has the same controls"
-                            : "Always shown while the Space Dock is off") {
-                    Toggle("", isOn: Binding(
-                        get: { appState.isMenuBarIconVisible },
-                        set: { appState.showsMenuBarIcon = $0 }
-                    ))
-                    .toggleStyle(.neu)
-                    .disabled(!appState.showsSpaceBar)
-                }
             }
         }
     }

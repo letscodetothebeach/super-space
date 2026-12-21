@@ -80,7 +80,9 @@ nonisolated struct AutoTilingPreferences: Codable, Equatable, Sendable {
     func effectiveWindowCount(for windowCount: Int, maxWindows overrideMaxWindows: Int? = nil) -> Int {
         guard windowCount > 0 else { return 0 }
         let rawLimit = overrideMaxWindows ?? maxWindows
-        let limit = min(max(rawLimit, Self.maxWindowsRange.lowerBound), Self.maxWindowsRange.upperBound)
+        // A desktop's own limit can be 1: Super Space's Full layout. The global limit stays 2...8.
+        let lowest = overrideMaxWindows == nil ? Self.maxWindowsRange.lowerBound : 1
+        let limit = min(max(rawLimit, lowest), Self.maxWindowsRange.upperBound)
         return min(windowCount, limit)
     }
 

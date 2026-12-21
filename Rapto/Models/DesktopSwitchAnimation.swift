@@ -25,13 +25,19 @@ enum DesktopSwitchAnimation: String, CaseIterable, Identifiable {
         }
     }
 
-    /// How long the slide to the next desktop takes, in seconds; nil switches at once.
-    var duration: TimeInterval? {
+    /// How hard the synthetic trackpad flick is released, in desktops per second; nil switches at once.
+    /// The Dock then plays its own slide, which a faster release shortens.
+    var releaseVelocity: Double? {
+        guard self != .off else { return nil }
+        // A hidden preference tunes the speeds on a real Mac without a new build:
+        // defaults write <bundle id> desktopSwitchVelocity.normal -float 8
+        let tuned = UserDefaults.standard.double(forKey: "desktopSwitchVelocity." + rawValue)
+        if tuned > 0 { return tuned }
         switch self {
         case .off: return nil
-        case .fast: return 0.12
-        case .normal: return 0.24
-        case .slow: return 0.45
+        case .fast: return 24
+        case .normal: return 10
+        case .slow: return 4
         }
     }
 

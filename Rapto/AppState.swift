@@ -1109,10 +1109,9 @@ class AppState: ObservableObject {
         }
     }
 
-    /// Without the pill, the icon is the only way into Rapto, so it is always shown then.
-    var isMenuBarIconVisible: Bool {
-        showsMenuBarIcon || !showsSpaceBar
-    }
+    /// Super Space always shows its icon: it carries the layout and desktop number, and on a
+    /// notched MacBook the Space Dock hides under the notch until the pointer reaches it.
+    var isMenuBarIconVisible: Bool { true }
 
     // MARK: - Workaround:
     // Cause: SwiftUI writes MenuBarExtra's isInserted in the middle of a scene update.

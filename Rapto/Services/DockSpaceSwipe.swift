@@ -21,13 +21,13 @@ enum DockSpaceSwipe {
     /// animation setting on, each swipe is driven like a finger on the trackpad over the chosen time.
     static func post(towardHigherIndex: Bool, count: Int, at location: CGPoint?) {
         let modern = needsTrackpadPayload
-        let duration = DesktopSwitchAnimation.current.duration
+        let velocity = DesktopSwitchAnimation.current.releaseVelocity
         DispatchQueue.global(qos: .userInteractive).async {
             let emit: (CGEvent) -> Void = { $0.post(tap: .cgSessionEventTap) }
-            if let duration {
-                sendAnimated(
+            if let velocity {
+                sendFlick(
                     towardHigherIndex: towardHigherIndex, count: count, at: location, modern: modern,
-                    duration: duration, emit: emit
+                    velocity: velocity, emit: emit
                 )
             } else {
                 send(towardHigherIndex: towardHigherIndex, count: count, at: location, modern: modern, emit: emit)
@@ -51,44 +51,38 @@ enum DockSpaceSwipe {
     }
 
     // MARK: - Workaround: animated switch
-    // Cause: macOS has no public call for an animated desktop switch at a chosen speed.
-    // Context: A trackpad swipe moves the desktop as far as the finger has gone. Stepping the
-    //          progress from 0 to a whole desktop over `duration` gives the native slide at that
-    //          speed; ending at full progress leaves the Dock nothing to finish on its own.
-    static func sendAnimated(
+    // Cause: macOS has no public call for an animated desktop switch at a chosen speed, and
+    //        stepping the swipe progress ourselves stutters: on macOS 27 the Dock reads the
+    //        finger from the trackpad payload, not the progress field.
+    // Context: Send what a quick flick sends: a touch, a short move, then a release at the
+    //          chosen velocity. The Dock finishes the slide with its own animation, as it does
+    //          for a real trackpad. The same near-zero move as the instant switch keeps the
+    //          start in place; only the release velocity differs.
+    static func sendFlick(
         towardHigherIndex: Bool, count: Int, at location: CGPoint?, modern: Bool,
-        duration: TimeInterval, emit: (CGEvent) -> Void, sleep: (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) }
+        velocity: Double, emit: (CGEvent) -> Void, sleep: (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) }
     ) {
         guard count > 0 else { return }
-        // A jump over several desktops keeps about the same total time.
-        let perSwipe = max(0.08, duration / Double(count))
-        let steps = max(4, Int(perSwipe * 120))
-        let interval = perSwipe / Double(steps)
         let sign = modern ? modernSign(towardHigherIndex: towardHigherIndex) : (towardHigherIndex ? 1.0 : -1.0)
-        let velocity = sign * 1.0 / perSwipe
-
         for swipe in 0..<count {
-            if swipe > 0 { sleep(Self.pauseBetweenSwipes) }
-            if let began = animatedEvent(phase: .began, progress: sign * minimalProgress, velocity: 0,
-                                         towardHigherIndex: towardHigherIndex, modern: modern) {
-                emitWithCompanion(began, at: location, emit: emit)
-            }
-            for step in 1...steps {
-                sleep(interval)
-                let linear = Double(step) / Double(steps)
-                // Ease out, like a flick that slows into place.
-                let eased = 1 - pow(1 - linear, 2)
-                if let changed = animatedEvent(phase: .changed, progress: sign * eased, velocity: velocity,
-                                               towardHigherIndex: towardHigherIndex, modern: modern) {
-                    emitWithCompanion(changed, at: location, emit: emit)
+            // The Dock ignores a new swipe while the slide before it is still running.
+            if swipe > 0 { sleep(1 / max(velocity, 1) + Self.pauseBetweenSwipes) }
+            for phase in [Phase.began, .changed] {
+                if let event = animatedEvent(phase: phase, progress: sign * minimalProgress, velocity: 0,
+                                             towardHigherIndex: towardHigherIndex, modern: modern) {
+                    emitWithCompanion(event, at: location, emit: emit)
                 }
+                sleep(Self.flickStep)
             }
-            if let ended = animatedEvent(phase: .ended, progress: sign, velocity: velocity,
+            if let ended = animatedEvent(phase: .ended, progress: sign * minimalProgress, velocity: sign * velocity,
                                          towardHigherIndex: towardHigherIndex, modern: modern) {
                 emitWithCompanion(ended, at: location, emit: emit)
             }
         }
     }
+
+    /// About one trackpad report apart.
+    private static let flickStep: TimeInterval = 0.008
 
     /// The Dock ignores a new swipe while the previous one is still settling.
     private static let pauseBetweenSwipes: TimeInterval = 0.05

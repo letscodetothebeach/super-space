@@ -52,6 +52,15 @@ struct SuperSpaceTests {
         #expect(SuperLayout.full.maxWindows == 1)
     }
 
+    @Test("Full survives the engine's window limit: one slot, the full screen template")
+    func fullLimitIsOne() {
+        let preferences = AutoTilingPreferences.default
+        #expect(preferences.effectiveWindowCount(for: 5, maxWindows: SuperLayout.full.maxWindows) == 1)
+        #expect(preferences.templateID(for: preferences.effectiveWindowCount(for: 5, maxWindows: 1)) == PredefinedTemplates.full.id)
+        #expect(preferences.effectiveWindowCount(for: 5, maxWindows: SuperLayout.tile.maxWindows) == 3)
+        #expect(preferences.effectiveWindowCount(for: 1) == 1)
+    }
+
     @Test("Default shortcuts: focus, swap, layout, inspector and desktops, each key used once")
     func defaultShortcuts() {
         let bindings = HotkeyPreset.superSpace.bindings
@@ -66,44 +75,37 @@ struct SuperSpaceTests {
         #expect(Set(bindings.values).count == bindings.count)
     }
 
-    @Test("Desktop animation: off switches at once, the speeds grow slower")
-    func animationDurations() {
-        #expect(DesktopSwitchAnimation.off.duration == nil)
-        let speeds = [DesktopSwitchAnimation.fast, .normal, .slow].compactMap(\.duration)
-        #expect(speeds.count == 3 && speeds == speeds.sorted())
+    @Test("Desktop animation: off switches at once, the speeds release slower and slower")
+    func animationVelocities() {
+        #expect(DesktopSwitchAnimation.off.releaseVelocity == nil)
+        let speeds = [DesktopSwitchAnimation.fast, .normal, .slow].compactMap(\.releaseVelocity)
+        #expect(speeds.count == 3 && speeds == speeds.sorted(by: >))
     }
 
-    @Test("An animated swipe steps the progress up to a whole desktop and ends there", arguments: [false, true])
-    func animatedSwipe(modern: Bool) {
+    @Test("A flick is a touch, a move and a release at the chosen velocity", arguments: [false, true])
+    func flick(modern: Bool) {
         var events: [CGEvent] = []
-        var slept: TimeInterval = 0
         let point = CGPoint(x: 100, y: 200)
-        DockSpaceSwipe.sendAnimated(
-            towardHigherIndex: true, count: 1, at: point, modern: modern, duration: 0.24,
-            emit: { events.append($0) }, sleep: { slept += $0 }
+        DockSpaceSwipe.sendFlick(
+            towardHigherIndex: true, count: 2, at: point, modern: modern, velocity: 10,
+            emit: { events.append($0) }, sleep: { _ in }
         )
         let swipes = events.filter { $0.getIntegerValueField(CGEventField(rawValue: 55)!) == 30 }
-        let progress = swipes.map { $0.getDoubleValueField(CGEventField(rawValue: 124)!) }
-        // began, the steps, ended; each with its companion event
+        let phases = swipes.map { $0.getIntegerValueField(CGEventField(rawValue: 132)!) }
+        #expect(phases == [1, 2, 4, 1, 2, 4])
         #expect(events.count == swipes.count * 2)
-        #expect(swipes.count >= 6)
         #expect(events.allSatisfy { $0.location == point })
-        if modern {
-            // macOS 27 reads the progress back from the trackpad payload; the macOS 26 event does not keep it in memory.
-            let magnitudes = progress.map(abs)
-            #expect(magnitudes == magnitudes.sorted())
-            #expect(abs((magnitudes.last ?? 0) - 1) < 0.001)
-        }
-        #expect(abs(slept - 0.24) < 0.01)
+        let released = abs(swipes[2].getDoubleValueField(CGEventField(rawValue: 129)!))
+        #expect(abs(released - 10) < 0.01)
     }
 
-    @Test("Several desktops at once keep about the same total time")
-    func animatedJump() {
+    @Test("Several desktops wait for each slide before the next flick")
+    func flickJump() {
         var slept: TimeInterval = 0
-        DockSpaceSwipe.sendAnimated(
-            towardHigherIndex: false, count: 3, at: nil, modern: false, duration: 0.45,
+        DockSpaceSwipe.sendFlick(
+            towardHigherIndex: false, count: 3, at: nil, modern: false, velocity: 4,
             emit: { _ in }, sleep: { slept += $0 }
         )
-        #expect(slept < 0.45 + 0.2)
+        #expect(slept >= 2 * 0.25)
     }
 }
