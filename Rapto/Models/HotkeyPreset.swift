@@ -85,6 +85,8 @@ enum HotkeyAction: String, CaseIterable, Codable {
     case moveToDesktop9 = "move_to_desktop_9"
 
     case toggleLayout = "toggle_layout"
+    case cycleSuperLayout = "cycle_super_layout"
+    case togglePause = "toggle_pause"
     case switchToPreviousDesktop = "switch_to_previous_desktop"
     case switchToNextDesktop = "switch_to_next_desktop"
     case switchToDesktop1 = "switch_to_desktop_1"
@@ -150,8 +152,8 @@ enum HotkeyAction: String, CaseIterable, Codable {
         case .applyTemplate7: return "Apply Template 7"
         case .applyTemplate8: return "Apply Template 8"
         case .applyTemplate9: return "Apply Template 9"
-        case .cycleGroupForward: return "Cycle Group"
-        case .cycleGroupBackward: return "Cycle Group (unused)"
+        case .cycleGroupForward: return "Next Window in Stack"
+        case .cycleGroupBackward: return "Previous Window in Stack"
         case .toggleGroupIndicators: return "Toggle Group Indicators"
         case .toggleGroupWindows: return "Group/Ungroup Windows"
         case .moveToScreenLeft: return "Move to Left Screen"
@@ -171,6 +173,8 @@ enum HotkeyAction: String, CaseIterable, Codable {
         case .moveToDesktop8: return "Move to Desktop 8"
         case .moveToDesktop9: return "Move to Desktop 9"
         case .toggleLayout: return "Switch Layout (Full / Tile)"
+        case .cycleSuperLayout: return "Cycle Layout (Tile, Full, Off)"
+        case .togglePause: return "Pause or Resume Super Space"
         case .switchToPreviousDesktop: return "Previous Desktop"
         case .switchToNextDesktop: return "Next Desktop"
         case .switchToDesktop1: return "Desktop 1"
@@ -188,6 +192,11 @@ enum HotkeyAction: String, CaseIterable, Codable {
 }
 
 extension HotkeyPreset {
+    /// The label of the shortcut bound to `action` in this preset, such as "⌥⇧P", or nil when it has none.
+    func displayString(for action: HotkeyAction) -> String? {
+        bindings[action]?.displayString
+    }
+
     /// The shortcuts of one four-direction family (focus, swap, move). A direction the user cleared is
     /// left out, and the other three keep working.
     func directionBindings(
@@ -316,9 +325,16 @@ struct HotkeyPreset: Codable {
         bindings[.swapDown] = HotkeyBinding(keyCode: 0x26, modifiers: ctrlShift)
         bindings[.swapRight] = HotkeyBinding(keyCode: 0x28, modifiers: ctrlShift)
 
-        // Layout Full <-> Tile: Option+F. Inspector: Option+W.
+        // Layout: Option+F switches Full <-> Tile, Option+Shift+F cycles Tile, Full, Off.
         bindings[.toggleLayout] = HotkeyBinding(keyCode: 0x03, modifiers: opt)
-        bindings[.openWindowSwitcher] = HotkeyBinding(keyCode: 0x0D, modifiers: opt)
+        bindings[.cycleSuperLayout] = HotkeyBinding(keyCode: 0x03, modifiers: optShift)
+
+        // Stack: Option+Tab and Option+Shift+Tab move through the windows of the focused slot.
+        bindings[.cycleGroupForward] = HotkeyBinding(keyCode: 0x30, modifiers: opt)
+        bindings[.cycleGroupBackward] = HotkeyBinding(keyCode: 0x30, modifiers: optShift)
+
+        // Pause or resume Super Space: Option+Shift+P. It stays active while paused.
+        bindings[.togglePause] = HotkeyBinding(keyCode: 0x23, modifiers: optShift)
 
         // Desktops: Control+Option + left/right and 1-9
         bindings[.switchToPreviousDesktop] = HotkeyBinding(keyCode: 0x7B, modifiers: ctrlOpt)

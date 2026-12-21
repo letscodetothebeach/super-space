@@ -240,7 +240,7 @@ struct SuperGuideSettingsView: View {
                 Divider()
                 GuideLine(text: "Full: every window fills the screen, stacked.")
                 Divider()
-                GuideLine(text: "Switch the layout of the desktop you are on with \(key(.toggleLayout)).")
+                GuideLine(text: "Switch the layout of the desktop you are on with \(key(.toggleLayout)). Cycle Tile, Full and Off with \(key(.cycleSuperLayout)).")
             }
 
             SettingsSection("3. Keys", icon: "keyboard") {
@@ -248,9 +248,11 @@ struct SuperGuideSettingsView: View {
                 Divider()
                 GuideLine(text: "Swap with a neighbour: \(key(.swapUp)) \(key(.swapLeft)) \(key(.swapDown)) \(key(.swapRight)). Past the left or right edge, the window moves to that display.")
                 Divider()
-                GuideLine(text: "Find any window, see where it is and go to it: \(key(.openWindowSwitcher)).")
+                GuideLine(text: "Stack: windows in one slot show their app icons in a small bar. Click an icon to bring that window to front, or go through the stack with \(key(.cycleGroupForward)) and \(key(.cycleGroupBackward)).")
                 Divider()
                 GuideLine(text: "Change desktop: \(key(.switchToPreviousDesktop)) and \(key(.switchToNextDesktop)), or \(key(.switchToDesktop1)) to 9.")
+                Divider()
+                GuideLine(text: "Pause or resume Super Space: \(key(.togglePause)).")
             }
 
             SettingsSection("4. Space Dock", icon: "menubar.rectangle") {

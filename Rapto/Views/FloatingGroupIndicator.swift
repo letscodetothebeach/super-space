@@ -362,7 +362,8 @@ class FloatingGroupIndicatorManager {
             return
         }
 
-        if !appState.isGroupingEnabled || appState.groupIndicatorsHidden {
+        // Super Space always shows the indicator of a slot with 2+ windows; the stored hide preference is not read.
+        if !appState.isGroupingEnabled {
             hideAll()
             return
         }

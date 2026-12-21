@@ -61,18 +61,33 @@ struct SuperSpaceTests {
         #expect(preferences.effectiveWindowCount(for: 1) == 1)
     }
 
-    @Test("Default shortcuts: focus, swap, layout, inspector and desktops, each key used once")
+    @Test("Default shortcuts: focus, swap, layout, stack, pause and desktops, each key used once")
     func defaultShortcuts() {
         let bindings = HotkeyPreset.superSpace.bindings
-        let optShift = UInt32(0x0800 | 0x0200), ctrlShift = UInt32(0x1000 | 0x0200)
+        let opt = UInt32(0x0800), optShift = UInt32(0x0800 | 0x0200), ctrlShift = UInt32(0x1000 | 0x0200)
         #expect(bindings[.focusUp] == HotkeyBinding(keyCode: 0x20, modifiers: optShift))
         #expect(bindings[.focusLeft] == HotkeyBinding(keyCode: 0x04, modifiers: optShift))
         #expect(bindings[.swapDown] == HotkeyBinding(keyCode: 0x26, modifiers: ctrlShift))
-        #expect(bindings[.toggleLayout] == HotkeyBinding(keyCode: 0x03, modifiers: 0x0800))
-        #expect(bindings[.openWindowSwitcher] == HotkeyBinding(keyCode: 0x0D, modifiers: 0x0800))
+        #expect(bindings[.toggleLayout] == HotkeyBinding(keyCode: 0x03, modifiers: opt))
+        #expect(bindings[.cycleSuperLayout] == HotkeyBinding(keyCode: 0x03, modifiers: optShift))
+        #expect(bindings[.cycleGroupForward] == HotkeyBinding(keyCode: 0x30, modifiers: opt))
+        #expect(bindings[.cycleGroupBackward] == HotkeyBinding(keyCode: 0x30, modifiers: optShift))
+        #expect(bindings[.togglePause] == HotkeyBinding(keyCode: 0x23, modifiers: optShift))
+        // Option+W (the window switcher) has no default any more
+        #expect(bindings[.openWindowSwitcher] == nil)
+        #expect(!bindings.values.contains(HotkeyBinding(keyCode: 0x0D, modifiers: opt)))
         #expect(HotkeyAction.switchToDesktopNumbered.allSatisfy { bindings[$0] != nil })
         #expect(bindings[.moveLeft] == nil && bindings[.openWindowFlow] == nil && bindings[.resizeGrowWidth] == nil)
         #expect(Set(bindings.values).count == bindings.count)
+    }
+
+    @Test("Layout cycle goes Tile, Full, Off, then Tile again")
+    func layoutCycleOrder() {
+        #expect(SuperLayout.next(after: .tile) == .full)
+        #expect(SuperLayout.next(after: .full) == nil)
+        #expect(SuperLayout.next(after: nil) == .tile)
+        // Three presses bring a desktop back to where it started
+        #expect(SuperLayout.next(after: SuperLayout.next(after: SuperLayout.next(after: .tile))) == .tile)
     }
 
     @Test("Desktop animation: off switches at once, the speeds release slower and slower")

@@ -215,10 +215,15 @@ extension AppState {
     /// Check if Rapto is paused, recording a shortcut, or in a passthrough app and suspend/resume hotkeys
     func checkPassthroughState(frontmostBundleID: String? = NSWorkspace.shared.frontmostApplication?.bundleIdentifier) {
         if isPaused || isRecordingShortcut || frontmostBundleID.map(passthroughApps.contains) == true {
+            // Paused, the Pause shortcut stays usable so Resume is always one press away.
+            // While recording a shortcut it must not fire, so it is released there.
+            let keepsPauseShortcut = isPaused && !isRecordingShortcut
             if !hotkeyManager.isSuspended {
-                hotkeyManager.suspendHotkeys()
+                hotkeyManager.suspendHotkeys(keepingPauseToggle: keepsPauseShortcut)
                 let reason = isPaused ? "paused" : (isRecordingShortcut ? "recording a shortcut" : "passthrough app")
                 debugLog("AppState", " Hotkeys suspended (\(reason))")
+            } else {
+                hotkeyManager.setPauseToggleKept(keepsPauseShortcut)
             }
         } else {
             if hotkeyManager.isSuspended {

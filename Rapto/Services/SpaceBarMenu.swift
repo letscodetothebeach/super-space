@@ -86,13 +86,6 @@ extension AppState {
         }
 
         menu.addItem(.separator())
-        let inspectorTitle = shortcutDisplayString(for: .openWindowSwitcher).map { "Window Inspector (\($0))" } ?? "Window Inspector"
-        let inspector = SpaceBarMenuItem(title: inspectorTitle) { [weak self] in
-            self?.windowSwitcher.toggle()
-        }
-        inspector.isEnabled = !isPaused
-        menu.addItem(inspector)
-
         let pauseItem = SpaceBarMenuItem(title: isPaused ? "Resume Super Space" : "Pause Super Space") { [weak self] in
             self?.isPaused.toggle()
         }

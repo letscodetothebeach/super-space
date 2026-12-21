@@ -355,7 +355,7 @@ extension AppState {
             return activeWindowFlowBinding.displayString
         }
         guard startsServices else { return nil }
-        return currentHotkeyPreset().bindings[action]?.displayString
+        return currentHotkeyPreset().displayString(for: action)
     }
 
     func didEnterManualWithoutSavedTemplate(on screen: NSScreen) {
@@ -425,7 +425,7 @@ extension AppState {
                 return (.below(frame), screen)
             },
             stillValid: { [weak self] in
-                guard let self, !self.isOnboardingVisible, !self.groupIndicatorsHidden else { return false }
+                guard let self, !self.isOnboardingVisible else { return false }
                 return self.layoutManager.state(forScreenID: screenID).slots.contains(where: \.hasGroup)
             }
         )
