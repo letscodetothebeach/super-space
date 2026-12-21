@@ -44,6 +44,7 @@ nonisolated enum SettingsBackup {
         "defaultModeForNewSpaces", "defaultTemplateForNewSpaces",
         "isGroupingEnabled", "enableScrollToSwitch", "autoGroupSameApp",
         "groupIndicatorSize", "groupIndicatorPosition", "groupIndicatorOrientation", "groupIndicatorsHidden",
+        "groupIndicatorTransparency",
         "swapRequiresOption", "moveRequiresShift", "minimizeOthersOnApply", "snapBackEnabled",
         "autoTilingPreferences", "SUEnableAutomaticChecks",
         // Appearance
@@ -76,7 +77,7 @@ nonisolated enum SettingsBackup {
              "focusModeEnabled", "focusModeDoubleTapEnabled", "floatingDoubleTapEnabled":
             return .bool
 
-        case "windowGap", "screenEdgeGap", "highlightBorderWidth":
+        case "windowGap", "screenEdgeGap", "highlightBorderWidth", "groupIndicatorTransparency":
             return .nonNegativeNumber
 
         case "defaultModeForNewSpaces", "defaultTemplateForNewSpaces",

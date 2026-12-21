@@ -13,26 +13,29 @@ enum SuperSpaceDefaults {
     static let desktopAnimationKey = "desktopSwitchAnimation"
 
     static func register(in defaults: UserDefaults = .standard) {
-        defaults.register(defaults: [
-            "defaultModeForNewSpaces": TilingMode.autoTiling.rawValue,
-            "windowGap": 8.0,
-            "screenEdgeGap": 0.0,
-            "highlightActiveWindow": true,
-            "highlightBorderWidth": 1.0,
-            "groupIndicatorsHidden": true,
-            "showsSpaceBar": true,
-            "spaceBarStyle": SpaceBarStyle.glass.rawValue,
-            "appTheme": "liquidGlass",
-            "focusModeEnabled": false,
-            "focusModeDoubleTapEnabled": false,
-            "floatingDoubleTapEnabled": false,
-            "hasCompletedOnboarding": true,
-            "hasCompletedSetupGuide": true,
-            "showsHints": false,
-            // The Super Space shortcuts (HotkeyPreset.superSpace); tests use their own defaults and keep Rapto's.
-            "hotkeyPresetType": HotkeyPresetType.superSpace.rawValue,
-            "hotkeyBasePresetType": HotkeyPresetType.superSpace.rawValue,
-            desktopAnimationKey: DesktopSwitchAnimation.normal.rawValue
-        ])
+        defaults.register(defaults: values)
     }
+
+    /// Kept apart from `register` so tests can read it: registered defaults are shared by the whole process.
+    static let values: [String: Any] = [
+        "defaultModeForNewSpaces": TilingMode.autoTiling.rawValue,
+        "windowGap": 8.0,
+        "screenEdgeGap": 0.0,
+        "highlightActiveWindow": true,
+        "highlightBorderWidth": 1.0,
+        "groupIndicatorsHidden": false,
+        "showsSpaceBar": true,
+        "spaceBarStyle": SpaceBarStyle.glass.rawValue,
+        "appTheme": "liquidGlass",
+        "focusModeEnabled": false,
+        "focusModeDoubleTapEnabled": false,
+        "floatingDoubleTapEnabled": false,
+        "hasCompletedOnboarding": true,
+        "hasCompletedSetupGuide": true,
+        "showsHints": false,
+        // The Super Space shortcuts (HotkeyPreset.superSpace); tests use their own defaults and keep Rapto's.
+        "hotkeyPresetType": HotkeyPresetType.superSpace.rawValue,
+        "hotkeyBasePresetType": HotkeyPresetType.superSpace.rawValue,
+        desktopAnimationKey: DesktopSwitchAnimation.normal.rawValue
+    ]
 }

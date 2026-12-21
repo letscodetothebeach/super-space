@@ -93,7 +93,7 @@ struct AppearanceSettingsView: View {
                     highlightColor: Color(nsColor: appState.highlightColor.withAlphaComponent(1)),
                     borderWidth: appState.highlightBorderWidth,
                     badgePosition: appState.groupIndicatorPosition,
-                    badgeOrientation: appState.groupIndicatorOrientation,
+                    badgeOrientation: appState.groupIndicatorPosition.orientation,
                     showsSpaceBar: appState.showsSpaceBar
                 )
 
@@ -295,11 +295,12 @@ private struct AppearancePreviewCard: View {
     }
 
     private func previewWindow(title: String, isFocused: Bool, showsGroupBadge: Bool) -> some View {
+        let badgeOnLeft = [GroupIndicatorPosition.topLeft, .left, .bottomLeft].contains(badgePosition)
         let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
         let isVerticalBadge = showsGroupBadge && badgeOrientation == .vertical
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 3) {
-                if showsGroupBadge && badgeOrientation == .horizontal && badgePosition == .left {
+                if showsGroupBadge && badgeOrientation == .horizontal && badgeOnLeft {
                     horizontalGroupBadgePill
                     Spacer(minLength: 4)
                 }
@@ -307,7 +308,7 @@ private struct AppearancePreviewCard: View {
                 Circle().fill(Color.neuTextSecondary.opacity(0.35)).frame(width: 4.5, height: 4.5)
                 Circle().fill(Color.neuTextSecondary.opacity(0.35)).frame(width: 4.5, height: 4.5)
                 Spacer(minLength: 4)
-                if showsGroupBadge && badgeOrientation == .horizontal && badgePosition == .right {
+                if showsGroupBadge && badgeOrientation == .horizontal && !badgeOnLeft {
                     horizontalGroupBadgePill
                 }
             }
@@ -319,12 +320,12 @@ private struct AppearancePreviewCard: View {
             Text(title)
                 .font(.caption2.weight(isFocused ? .semibold : .regular))
                 .foregroundStyle(isFocused ? Color.primary : Color.neuTextSecondary)
-                .padding(.leading, isVerticalBadge && badgePosition == .left ? 18 : 8)
-                .padding(.trailing, isVerticalBadge && badgePosition == .right ? 18 : 8)
+                .padding(.leading, isVerticalBadge && badgeOnLeft ? 18 : 8)
+                .padding(.trailing, isVerticalBadge && !badgeOnLeft ? 18 : 8)
                 .padding(.bottom, 6)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .overlay(alignment: badgePosition == .left ? .leading : .trailing) {
+        .overlay(alignment: badgeOnLeft ? .leading : .trailing) {
             if isVerticalBadge {
                 verticalGroupBadgePill
                     .padding(.horizontal, 5)

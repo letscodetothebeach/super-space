@@ -41,16 +41,14 @@ struct GroupIndicatorTests {
             primaryScreenHeight: screenHeight,
             windowCount: 3,
             size: .medium,
-            position: .left,
-            orientation: .horizontal
+            position: .topLeft
         )
         let hRight = GroupIndicatorGeometry.frame(
             forSlotCG: slot,
             primaryScreenHeight: screenHeight,
             windowCount: 3,
             size: .medium,
-            position: .right,
-            orientation: .horizontal
+            position: .topRight
         )
 
         #expect(hLeft.minX == slot.minX + margin)
@@ -63,16 +61,14 @@ struct GroupIndicatorTests {
             primaryScreenHeight: screenHeight,
             windowCount: 3,
             size: .medium,
-            position: .left,
-            orientation: .vertical
+            position: .left
         )
         let vRight = GroupIndicatorGeometry.frame(
             forSlotCG: slot,
             primaryScreenHeight: screenHeight,
             windowCount: 3,
             size: .medium,
-            position: .right,
-            orientation: .vertical
+            position: .right
         )
 
         #expect(vLeft.minX == slot.minX + margin)
@@ -93,8 +89,7 @@ struct GroupIndicatorTests {
             primaryScreenHeight: screenHeight,
             windowCount: 6,
             size: .large,
-            position: .right,
-            orientation: .vertical
+            position: .right
         )
 
         // Top edge in AppKit coordinates must not rise above slot.minY + margin in CG coordinates

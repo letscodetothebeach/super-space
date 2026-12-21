@@ -10,11 +10,59 @@ import SwiftUI
 import AppKit
 import Combine
 
+/// Where the Stack Bar sits inside the stacked window's frame: a corner or the middle of an edge.
+/// "Left" and "Right" are the stored values of older versions and now mean the middle of the
+/// left and right edge; `migrated(position:orientation:)` maps the old corner choice.
 nonisolated enum GroupIndicatorPosition: String, CaseIterable, Identifiable {
+    case topLeft = "TopLeft"
+    case top = "Top"
+    case topRight = "TopRight"
     case left = "Left"
     case right = "Right"
-    
+    case bottomLeft = "BottomLeft"
+    case bottom = "Bottom"
+    case bottomRight = "BottomRight"
+
     var id: String { rawValue }
+
+    /// Same as the previous default: a horizontal pill in the top right corner.
+    static let defaultValue: GroupIndicatorPosition = .topRight
+
+    /// The bar runs along its edge: vertical on the left and right edges, horizontal elsewhere.
+    var orientation: GroupIndicatorOrientation {
+        switch self {
+        case .left, .right: return .vertical
+        default: return .horizontal
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .topLeft: return "Top Left"
+        case .top: return "Top"
+        case .topRight: return "Top Right"
+        case .left: return "Left"
+        case .right: return "Right"
+        case .bottomLeft: return "Bottom Left"
+        case .bottom: return "Bottom"
+        case .bottomRight: return "Bottom Right"
+        }
+    }
+
+    /// Reads a stored position. Older versions stored only "Left" or "Right" plus an orientation:
+    /// horizontal meant the top corner, vertical the middle of the side edge. Pass the old
+    /// orientation when the stored settings still have one; nil leaves the value as it is.
+    static func migrated(position raw: String, orientation legacyOrientation: String?) -> GroupIndicatorPosition? {
+        guard let position = GroupIndicatorPosition(rawValue: raw) else { return nil }
+        guard let legacyOrientation, legacyOrientation != GroupIndicatorOrientation.vertical.rawValue else {
+            return position
+        }
+        switch position {
+        case .left: return .topLeft
+        case .right: return .topRight
+        default: return position
+        }
+    }
 }
 
 nonisolated enum GroupIndicatorOrientation: String, CaseIterable, Identifiable {
@@ -107,6 +155,23 @@ nonisolated enum GroupIndicatorSize: String, CaseIterable, Identifiable {
     }
 }
 
+/// How see-through the Stack Bar is. Transparency 0 puts a nearly solid tint behind the icons,
+/// 1 leaves clear glass; the icons themselves are never faded by it.
+nonisolated enum GroupIndicatorLook {
+    static let defaultTransparency: Double = 0.6
+    private static let maxTintOpacity: Double = 0.85
+
+    static func clamped(_ transparency: Double) -> Double {
+        guard transparency.isFinite else { return defaultTransparency }
+        return min(max(transparency, 0), 1)
+    }
+
+    /// Opacity of the dark (dark appearance) or white (light appearance) tint over the glass.
+    static func tintOpacity(transparency: Double) -> Double {
+        (1 - clamped(transparency)) * maxTintOpacity
+    }
+}
+
 /// Pure geometry helpers for the floating group indicator, kept side-effect free for unit testing.
 nonisolated enum GroupIndicatorGeometry {
     static let slotMargin: CGFloat = 8
@@ -130,33 +195,47 @@ nonisolated enum GroupIndicatorGeometry {
     }
 
     /// Computes the indicator window frame in AppKit coordinates (bottom-left origin)
-    /// from a slot frame in CG coordinates (top-left origin).
+    /// from a slot frame in CG coordinates (top-left origin). The bar is inset `slotMargin`
+    /// inside the frame; a bar in the middle of an edge is centered and kept inside the margins.
     static func frame(
         forSlotCG slotFrame: CGRect,
         primaryScreenHeight: CGFloat,
         windowCount: Int,
         size: GroupIndicatorSize,
-        position: GroupIndicatorPosition,
-        orientation: GroupIndicatorOrientation
+        position: GroupIndicatorPosition
     ) -> NSRect {
-        let badge = badgeSize(windowCount: windowCount, size: size, orientation: orientation)
+        let badge = badgeSize(windowCount: windowCount, size: size, orientation: position.orientation)
+
+        func centered(_ length: CGFloat, in range: ClosedRange<CGFloat>, on mid: CGFloat) -> CGFloat {
+            // A bar longer than the room it has sticks to the leading margin, like a corner bar.
+            let lower = range.lowerBound
+            let upper = max(lower, range.upperBound - length)
+            return min(max(mid - length / 2, lower), upper)
+        }
+
+        let minX = slotFrame.minX + slotMargin
+        let minY = slotFrame.minY + slotMargin
+        let xRange = minX...(slotFrame.maxX - slotMargin)
+        let yRange = minY...(slotFrame.maxY - slotMargin)
+
         let xPos: CGFloat
         switch position {
-        case .left:
-            xPos = slotFrame.minX + slotMargin
-        case .right:
-            xPos = slotFrame.maxX - badge.width - slotMargin
+        case .topLeft, .left, .bottomLeft:
+            xPos = minX
+        case .topRight, .right, .bottomRight:
+            xPos = max(minX, slotFrame.maxX - badge.width - slotMargin)
+        case .top, .bottom:
+            xPos = centered(badge.width, in: xRange, on: slotFrame.midX)
         }
 
         let cgY: CGFloat
-        switch orientation {
-        case .horizontal:
-            cgY = slotFrame.minY + slotMargin
-        case .vertical:
-            let centered = slotFrame.midY - badge.height / 2
-            let minY = slotFrame.minY + slotMargin
-            let maxY = max(minY, slotFrame.maxY - badge.height - slotMargin)
-            cgY = min(max(centered, minY), maxY)
+        switch position {
+        case .topLeft, .top, .topRight:
+            cgY = minY
+        case .bottomLeft, .bottom, .bottomRight:
+            cgY = max(minY, slotFrame.maxY - badge.height - slotMargin)
+        case .left, .right:
+            cgY = centered(badge.height, in: yRange, on: slotFrame.midY)
         }
 
         let appKitY = primaryScreenHeight - (cgY + badge.height)
@@ -332,8 +411,8 @@ class FloatingGroupIndicatorManager {
         let activeWindowID: CGWindowID?
         let frame: CGRect
         let size: GroupIndicatorSize
-        let orientation: GroupIndicatorOrientation
         let position: GroupIndicatorPosition
+        let transparency: Double
         /// Their icons are dimmed
         let notRespondingWindowIDs: [CGWindowID]
     }
@@ -359,8 +438,8 @@ class FloatingGroupIndicatorManager {
             return
         }
 
-        // Super Space always shows the indicator of a slot with 2+ windows; the stored hide preference is not read.
-        if !appState.isGroupingEnabled {
+        // The Stack Bar shows for a slot with 2+ windows unless the user turned it off; cycling keys work either way.
+        if !appState.isGroupingEnabled || appState.groupIndicatorsHidden {
             hideAll()
             return
         }
@@ -468,7 +547,7 @@ class FloatingGroupIndicatorManager {
             
             let size = indicatorSize
             let indicatorPosition = appState.groupIndicatorPosition
-            let indicatorOrientation = appState.groupIndicatorOrientation
+            let indicatorTransparency = appState.groupIndicatorTransparency
 
             // Use primary screen height for CG to AppKit coordinate conversion
             // NSScreen.main changes based on active window, but CG coordinates are always
@@ -479,8 +558,7 @@ class FloatingGroupIndicatorManager {
                 primaryScreenHeight: primaryScreenHeight,
                 windowCount: visibleWindowCount,
                 size: size,
-                position: indicatorPosition,
-                orientation: indicatorOrientation
+                position: indicatorPosition
             )
 
             let slotAppKitFrame = NSRect(
@@ -516,8 +594,8 @@ class FloatingGroupIndicatorManager {
                 activeWindowID: activeWindowID,
                 frame: slot.frame,
                 size: size,
-                orientation: indicatorOrientation,
                 position: indicatorPosition,
+                transparency: indicatorTransparency,
                 notRespondingWindowIDs: zip(stableWindows, notRespondingFlags).compactMap { $1 ? $0.windowID : nil }
             )
             
@@ -607,13 +685,14 @@ class FloatingGroupIndicatorManager {
            let hostingView = window.contentView as? ScrollWheelHostingView<GroupIndicatorBadge> {
             let geometryChanged = model.items.count != items.count
                 || model.size != indicatorSize
-                || model.orientation != appState.groupIndicatorOrientation
+                || model.position != appState.groupIndicatorPosition
+                || model.transparency != appState.groupIndicatorTransparency
             model.update(
                 items: items,
                 activeWindowID: resolvedActiveID,
                 size: indicatorSize,
-                orientation: appState.groupIndicatorOrientation,
                 position: appState.groupIndicatorPosition,
+                transparency: appState.groupIndicatorTransparency,
                 isScrollEnabled: appState.enableScrollToSwitch,
                 onSelect: onSelect,
                 onStep: onStep
@@ -631,8 +710,8 @@ class FloatingGroupIndicatorManager {
             items: items,
             activeWindowID: resolvedActiveID,
             size: indicatorSize,
-            orientation: appState.groupIndicatorOrientation,
             position: appState.groupIndicatorPosition,
+            transparency: appState.groupIndicatorTransparency,
             isScrollEnabled: appState.enableScrollToSwitch,
             onSelect: onSelect,
             onStep: onStep
@@ -898,9 +977,11 @@ final class GroupIndicatorModel: ObservableObject {
     @Published var items: [GroupIndicatorItem]
     @Published var activeWindowID: CGWindowID?
     @Published var size: GroupIndicatorSize
-    @Published var orientation: GroupIndicatorOrientation
     @Published var position: GroupIndicatorPosition
+    /// 0 is a solid tint behind the icons, 1 is clear glass.
+    @Published var transparency: Double
     @Published var isScrollEnabled: Bool
+    var orientation: GroupIndicatorOrientation { position.orientation }
     var onSelect: (Int) -> Void
     var onStep: (Int) -> Void
 
@@ -908,8 +989,8 @@ final class GroupIndicatorModel: ObservableObject {
         items: [GroupIndicatorItem],
         activeWindowID: CGWindowID?,
         size: GroupIndicatorSize,
-        orientation: GroupIndicatorOrientation,
         position: GroupIndicatorPosition,
+        transparency: Double,
         isScrollEnabled: Bool,
         onSelect: @escaping (Int) -> Void,
         onStep: @escaping (Int) -> Void
@@ -917,8 +998,8 @@ final class GroupIndicatorModel: ObservableObject {
         self.items = items
         self.activeWindowID = activeWindowID
         self.size = size
-        self.orientation = orientation
         self.position = position
+        self.transparency = transparency
         self.isScrollEnabled = isScrollEnabled
         self.onSelect = onSelect
         self.onStep = onStep
@@ -928,8 +1009,8 @@ final class GroupIndicatorModel: ObservableObject {
         items: [GroupIndicatorItem],
         activeWindowID: CGWindowID?,
         size: GroupIndicatorSize,
-        orientation: GroupIndicatorOrientation,
         position: GroupIndicatorPosition,
+        transparency: Double,
         isScrollEnabled: Bool,
         onSelect: @escaping (Int) -> Void,
         onStep: @escaping (Int) -> Void
@@ -937,11 +1018,34 @@ final class GroupIndicatorModel: ObservableObject {
         self.items = items
         self.activeWindowID = activeWindowID
         self.size = size
-        self.orientation = orientation
         self.position = position
+        self.transparency = transparency
         self.isScrollEnabled = isScrollEnabled
         self.onSelect = onSelect
         self.onStep = onStep
+    }
+}
+
+/// The capsule behind the icons: Liquid Glass with a tint whose strength follows the Transparency
+/// setting. Reduce Transparency gets a plain material, and the Neumorphism theme keeps its own surface.
+private struct StackBarSurface: ViewModifier {
+    let transparency: Double
+    let isNeumorphic: Bool
+    let isDark: Bool
+    let reduceTransparency: Bool
+
+    func body(content: Content) -> some View {
+        if isNeumorphic {
+            content.raptoGlass(in: Capsule(), interactive: true, reduceTransparency: reduceTransparency)
+        } else if reduceTransparency {
+            content
+                .background(Capsule().fill(.regularMaterial))
+                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.18), lineWidth: 1))
+        } else {
+            let tint = (isDark ? Color.black : Color.white)
+                .opacity(GroupIndicatorLook.tintOpacity(transparency: transparency))
+            content.glassEffect(.clear.tint(tint).interactive(), in: Capsule())
+        }
     }
 }
 
@@ -981,7 +1085,12 @@ struct GroupIndicatorBadge: View {
             }
         }
         .padding(model.size.outerPadding)
-        .raptoGlass(in: Capsule(), interactive: true, reduceTransparency: reduceTransparency)
+        .modifier(StackBarSurface(
+            transparency: model.transparency,
+            isNeumorphic: isNeumorphic,
+            isDark: isDark,
+            reduceTransparency: reduceTransparency
+        ))
         .animation(
             reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.80),
             value: model.activeWindowID
@@ -1142,8 +1251,8 @@ struct GroupIndicatorBadge_Previews: PreviewProvider {
                 items: items,
                 activeWindowID: 2,
                 size: .medium,
-                orientation: .horizontal,
-                position: .right,
+                position: .topRight,
+                transparency: GroupIndicatorLook.defaultTransparency,
                 isScrollEnabled: true,
                 onSelect: { _ in },
                 onStep: { _ in }
@@ -1152,8 +1261,8 @@ struct GroupIndicatorBadge_Previews: PreviewProvider {
                 items: items,
                 activeWindowID: 1,
                 size: .medium,
-                orientation: .vertical,
                 position: .right,
+                transparency: GroupIndicatorLook.defaultTransparency,
                 isScrollEnabled: true,
                 onSelect: { _ in },
                 onStep: { _ in }

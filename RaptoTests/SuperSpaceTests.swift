@@ -296,3 +296,131 @@ struct SuperSpaceAppListsTests {
         #expect(!lists.isEmpty)
     }
 }
+
+@Suite("Stack Bar")
+struct StackBarTests {
+    private let slot = CGRect(x: 100, y: 40, width: 800, height: 600)
+    private let screenHeight: CGFloat = 1080
+    private let margin = GroupIndicatorGeometry.slotMargin
+
+    private func frame(_ position: GroupIndicatorPosition, count: Int = 3, size: GroupIndicatorSize = .medium, in slot: CGRect? = nil) -> CGRect {
+        GroupIndicatorGeometry.frame(
+            forSlotCG: slot ?? self.slot,
+            primaryScreenHeight: screenHeight,
+            windowCount: count,
+            size: size,
+            position: position
+        )
+    }
+
+    /// The frame in CG coordinates (top-left origin), to compare with the slot directly.
+    private func cgFrame(_ position: GroupIndicatorPosition, count: Int = 3, size: GroupIndicatorSize = .medium, in slot: CGRect? = nil) -> CGRect {
+        let appKit = frame(position, count: count, size: size, in: slot)
+        return CGRect(x: appKit.minX, y: screenHeight - appKit.maxY, width: appKit.width, height: appKit.height)
+    }
+
+    @Test("All eight positions sit inside the window frame, inset by the margin")
+    func eightPositions() {
+        let horizontal = GroupIndicatorGeometry.badgeSize(windowCount: 3, size: .medium, orientation: .horizontal)
+        let vertical = GroupIndicatorGeometry.badgeSize(windowCount: 3, size: .medium, orientation: .vertical)
+
+        let topLeft = cgFrame(.topLeft)
+        #expect(topLeft.size == horizontal)
+        #expect(topLeft.minX == slot.minX + margin && topLeft.minY == slot.minY + margin)
+
+        let top = cgFrame(.top)
+        #expect(top.size == horizontal)
+        #expect(abs(top.midX - slot.midX) <= 1 && top.minY == slot.minY + margin)
+
+        let topRight = cgFrame(.topRight)
+        #expect(topRight.maxX == slot.maxX - margin && topRight.minY == slot.minY + margin)
+
+        let left = cgFrame(.left)
+        #expect(left.size == vertical)
+        #expect(left.minX == slot.minX + margin && abs(left.midY - slot.midY) <= 1)
+
+        let right = cgFrame(.right)
+        #expect(right.size == vertical)
+        #expect(right.maxX == slot.maxX - margin && abs(right.midY - slot.midY) <= 1)
+
+        let bottomLeft = cgFrame(.bottomLeft)
+        #expect(bottomLeft.minX == slot.minX + margin && bottomLeft.maxY == slot.maxY - margin)
+
+        let bottom = cgFrame(.bottom)
+        #expect(bottom.size == horizontal)
+        #expect(abs(bottom.midX - slot.midX) <= 1 && bottom.maxY == slot.maxY - margin)
+
+        let bottomRight = cgFrame(.bottomRight)
+        #expect(bottomRight.maxX == slot.maxX - margin && bottomRight.maxY == slot.maxY - margin)
+
+        for position in GroupIndicatorPosition.allCases {
+            let inner = slot.insetBy(dx: margin, dy: margin)
+            #expect(inner.contains(cgFrame(position)), "\(position) leaves the window")
+        }
+    }
+
+    @Test("Vertical positions are vertical and the others horizontal")
+    func orientationFollowsEdge() {
+        for position in GroupIndicatorPosition.allCases {
+            let expected: GroupIndicatorOrientation = (position == .left || position == .right) ? .vertical : .horizontal
+            #expect(position.orientation == expected)
+        }
+    }
+
+    @Test("A bar longer than the window edge sticks to the leading margin")
+    func tooLongForTheEdge() {
+        let short = CGRect(x: 0, y: 100, width: 600, height: 120)
+        let left = cgFrame(.left, count: 6, size: .large, in: short)
+        #expect(left.minY == short.minY + margin)
+        let narrow = CGRect(x: 0, y: 100, width: 150, height: 400)
+        let top = cgFrame(.top, count: 6, size: .large, in: narrow)
+        #expect(top.minX == narrow.minX + margin)
+    }
+
+    @Test("Old stored Left and Right still read: top corners for a horizontal bar, side edges for a vertical one")
+    func oldValuesDecode() {
+        #expect(GroupIndicatorPosition(rawValue: "Left") == .left)
+        #expect(GroupIndicatorPosition(rawValue: "Right") == .right)
+
+        #expect(GroupIndicatorPosition.migrated(position: "Left", orientation: "Horizontal") == .topLeft)
+        #expect(GroupIndicatorPosition.migrated(position: "Right", orientation: "Horizontal") == .topRight)
+        #expect(GroupIndicatorPosition.migrated(position: "Left", orientation: "Vertical") == .left)
+        #expect(GroupIndicatorPosition.migrated(position: "Right", orientation: "Vertical") == .right)
+        // Without a stored orientation (already migrated) the value is kept.
+        #expect(GroupIndicatorPosition.migrated(position: "Left", orientation: nil) == .left)
+        #expect(GroupIndicatorPosition.migrated(position: "BottomRight", orientation: "Horizontal") == .bottomRight)
+        #expect(GroupIndicatorPosition.migrated(position: "Nonsense", orientation: nil) == nil)
+    }
+
+    @Test("Every position round-trips through its stored value")
+    func rawValuesRoundTrip() {
+        let raws = GroupIndicatorPosition.allCases.map(\.rawValue)
+        #expect(Set(raws).count == 8)
+        for position in GroupIndicatorPosition.allCases {
+            #expect(GroupIndicatorPosition(rawValue: position.rawValue) == position)
+        }
+    }
+
+    @Test("Transparency maps to the tint over the glass and is kept in range")
+    func transparencyTint() {
+        #expect(GroupIndicatorLook.tintOpacity(transparency: 1) == 0)
+        #expect(GroupIndicatorLook.tintOpacity(transparency: 0) > 0.5)
+        #expect(GroupIndicatorLook.tintOpacity(transparency: 0.25) > GroupIndicatorLook.tintOpacity(transparency: 0.75))
+        #expect(GroupIndicatorLook.clamped(-3) == 0)
+        #expect(GroupIndicatorLook.clamped(7) == 1)
+        #expect(GroupIndicatorLook.clamped(.nan) == GroupIndicatorLook.defaultTransparency)
+        #expect(GroupIndicatorLook.tintOpacity(transparency: 5) == 0)
+    }
+
+    // No AppState and no register(): both change the defaults of the whole test process,
+    // which other suites read (the shortcut preset).
+    @Test("Defaults: bar shown, top right, fairly transparent")
+    func defaults() {
+        #expect(GroupIndicatorPosition.defaultValue == .topRight)
+        #expect(GroupIndicatorLook.defaultTransparency >= 0.5)
+        #expect(GroupIndicatorLook.defaultTransparency <= 0.8)
+
+        // Registering defaults is process-wide, so the table is read instead of registered here.
+        #expect(SuperSpaceDefaults.values["groupIndicatorsHidden"] as? Bool == false)
+    }
+}
