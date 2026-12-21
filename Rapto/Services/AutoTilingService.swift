@@ -453,6 +453,8 @@ class AutoTilingService: ObservableObject {
         guard activeScreens.contains(screenID) else { return }
         
         logger.info("Stopping AutoTilingService for screen \(screenID)")
+        // Tile -> Off: going back to Tile later restores this arrangement.
+        rememberTileArrangement(forScreenID: screenID)
         
         activeScreens.remove(screenID)
         screenTemplates.removeValue(forKey: screenID)
@@ -1891,6 +1893,30 @@ class AutoTilingService: ObservableObject {
                 )
             }
             debugLog("AutoTiling", " Floating window is back to the same windows: restoring the layout it left")
+        } else if let layoutReturn = takeLayoutReturn(forScreenID: screenID, spaceID: currentSpaceID) {
+            // Newest first, by window ID only, so the same windows always come back the same way.
+            let currentIDs = eligibleWindows.map(\.windowID).sorted(by: >)
+            let eligibleByID = Dictionary(eligibleWindows.map { ($0.windowID, $0) }, uniquingKeysWith: { first, _ in first })
+            let slotIDs: [[CGWindowID]]
+            switch layoutReturn {
+            case .tile(let memory):
+                slotIDs = Self.restoredTileSlots(remembered: memory.slots, current: currentIDs, slotCount: sortedZones.count)
+                if memory.templateID == template.id, memory.frames.count == sortedZones.count {
+                    let currentVisible = screenManager.visibleCGFrame(for: screen)
+                    layoutFrames = memory.frames.map {
+                        screenManager.rescale(
+                            $0, from: memory.visibleFrame, to: currentVisible,
+                            fromGaps: memory.gaps, toGaps: screenManager.currentGaps
+                        )
+                    }
+                }
+                debugLog("AutoTiling", " Back to Tile: restoring the remembered arrangement")
+            case .full(let tileSlots, let focused):
+                let order = Self.fullStackOrder(tileSlots: tileSlots, focused: focused, current: currentIDs)
+                slotIDs = Self.restoredTileSlots(remembered: [], current: order, slotCount: sortedZones.count)
+                debugLog("AutoTiling", " Full: focused window first, then the Tile order")
+            }
+            slotWindowAssignments = slotIDs.map { $0.compactMap { eligibleByID[$0] } }
         } else if let spaceID = savedSpaceID,
            let savedInfo = layoutManager.loadSavedLayoutInfo(forSpaceID: spaceID, screenID: screenID, fromGaps: pendingSavedGaps),
            savedInfo.templateID == template.id {
@@ -2159,6 +2185,140 @@ class AutoTilingService: ObservableObject {
             accessibilityService.raiseWindow(axWindow: keyboardElement)
         } else if let window = batch.keyboardWindow {
             accessibilityService.raiseWindowSilently(window)
+        }
+    }
+
+    // MARK: - Super Space: Tile memory
+
+    /// A desktop's last Tile arrangement, kept while it is in Full or Off so that going back to
+    /// Tile puts every window where it was instead of dealing them out again.
+    struct TileMemory {
+        /// Window IDs per slot in slot order, each stack front first
+        var slots: [[CGWindowID]]
+        var templateID: UUID
+        /// Slot frames as laid out, including any resize, for `visibleFrame` and `gaps`
+        var frames: [CGRect]
+        var visibleFrame: CGRect
+        var gaps: ScreenManager.GapSettings
+    }
+
+    private enum LayoutReturn {
+        case tile(TileMemory)
+        case full(tileSlots: [[CGWindowID]], focused: CGWindowID?)
+    }
+
+    /// In memory only, keyed by `"\(spaceID)|\(screenID)"`.
+    private var tileMemories: [String: TileMemory] = [:]
+    /// What the next redistribution of a screen lays out after a Full/Tile switch. The switch
+    /// redistributes at once unless the layout is busy, so a few seconds covers the retry; a
+    /// later, unrelated redistribution must not bring an old arrangement back.
+    private var layoutReturns: [String: (spaceID: String?, kind: LayoutReturn, deadline: ContinuousClock.Instant)] = [:]
+
+    private func tileMemoryKey(screenID: String, spaceID: String?) -> String {
+        "\(spaceID ?? "")|\(screenID)"
+    }
+
+    /// Call just before the current desktop of `screenID` switches layout: from Tile (or Off)
+    /// to Full, or from Full (or Off) to Tile. Leaving Tile remembers its arrangement; entering
+    /// Tile restores it; entering Full stacks the focused window first, then the Tile order.
+    func superLayoutWillChange(forScreenID screenID: String, wasTile: Bool, toTile: Bool) {
+        if wasTile && !toTile { rememberTileArrangement(forScreenID: screenID) }
+        let spaceID = currentSpaceIDForScreen?(screenID)
+        let memory = tileMemories[tileMemoryKey(screenID: screenID, spaceID: spaceID)]
+        let kind: LayoutReturn?
+        if toTile {
+            kind = wasTile ? nil : memory.map { .tile($0) }
+        } else {
+            kind = .full(tileSlots: memory?.slots ?? [], focused: focusedWindowID())
+        }
+        if let kind {
+            layoutReturns[screenID] = (spaceID, kind, .now + .seconds(5))
+        } else {
+            layoutReturns.removeValue(forKey: screenID)
+        }
+    }
+
+    /// Remembers the live Tile arrangement of the current desktop on `screenID`. Moves made in Tile
+    /// (swap, drag) are in the live layout, so the memory follows them at the next leave.
+    private func rememberTileArrangement(forScreenID screenID: String) {
+        guard let layoutManager, let screen = screenManager.screen(for: screenID) else { return }
+        // A switch back to Tile that has not been laid out yet leaves Full's single stack in the
+        // live layout; keep the memory it is about to restore (rapid ⌥F ⌥F ⌥F).
+        if case .tile = layoutReturns[screenID]?.kind { return }
+        guard (getMaxWindowsForScreen?(screenID) ?? preferences.maxWindows) > 1 else { return }
+        let state = layoutManager.state(forScreenID: screenID)
+        let slots = state.slots.sorted { $0.index < $1.index }
+        guard let template = state.template, !slots.isEmpty,
+              !(slots.count == 1 && slots[0].windows.count > 1) else { return }
+        let spaceID = currentSpaceIDForScreen?(screenID)
+        // A layout from the desktop just left must not be kept under the new one.
+        if let spaceID, let laidOutFor = state.observedSpaceID ?? state.spaceID, laidOutFor != spaceID { return }
+        tileMemories[tileMemoryKey(screenID: screenID, spaceID: spaceID)] = TileMemory(
+            slots: slots.map { $0.windows.map(\.windowID) },
+            templateID: template.id,
+            frames: slots.map(\.frame),
+            visibleFrame: slotsVisibleFrame[screenID] ?? screenManager.visibleCGFrame(for: screen),
+            gaps: slotsGaps[screenID] ?? screenManager.currentGaps
+        )
+    }
+
+    private func takeLayoutReturn(forScreenID screenID: String, spaceID: String?) -> LayoutReturn? {
+        guard let entry = layoutReturns.removeValue(forKey: screenID),
+              ContinuousClock.now < entry.deadline,
+              spaceID == nil || entry.spaceID == nil || entry.spaceID == spaceID else { return nil }
+        return entry.kind
+    }
+
+    private func focusedWindowID() -> CGWindowID? {
+        guard let pid = frontmostAppPID() else { return nil }
+        return keyboardFocusID?(pid)
+            ?? (enumerateWindowsProvider?() ?? windowManager.enumerateWindows()).first { $0.ownerPID == pid }?.windowID
+    }
+
+    /// Window IDs per slot for a return to Tile. Remembered windows that still exist go back to their
+    /// slot and stack position; the windows with no place (`current` order, newest first) fill the
+    /// empty slots, then join the last stack. A slot still empty takes the back of a stack, so every
+    /// slot holds a window whenever there are enough.
+    nonisolated static func restoredTileSlots(
+        remembered: [[CGWindowID]], current: [CGWindowID], slotCount: Int
+    ) -> [[CGWindowID]] {
+        guard slotCount > 0 else { return [] }
+        let present = Set(current)
+        var slots = Array(repeating: [CGWindowID](), count: slotCount)
+        var placed = Set<CGWindowID>()
+        var extras: [CGWindowID] = []
+        for (index, members) in remembered.prefix(slotCount).enumerated() {
+            for id in members where present.contains(id) && placed.insert(id).inserted {
+                // Tile keeps one window per slot except the last
+                if index < slotCount - 1 && !slots[index].isEmpty {
+                    extras.append(id)
+                } else {
+                    slots[index].append(id)
+                }
+            }
+        }
+        var seen = placed
+        var unplaced = current.filter { !placed.contains($0) && seen.insert($0).inserted } + extras
+        for index in slots.indices where slots[index].isEmpty && !unplaced.isEmpty {
+            slots[index] = [unplaced.removeFirst()]
+        }
+        slots[slotCount - 1].append(contentsOf: unplaced)
+        for index in slots.indices where slots[index].isEmpty {
+            guard let donor = slots.indices.last(where: { slots[$0].count > 1 }) else { break }
+            slots[index] = [slots[donor].removeLast()]
+        }
+        return slots
+    }
+
+    /// The Full stack, front first: the focused window, then the windows in their Tile order,
+    /// then any others in `current` order.
+    nonisolated static func fullStackOrder(
+        tileSlots: [[CGWindowID]], focused: CGWindowID?, current: [CGWindowID]
+    ) -> [CGWindowID] {
+        let present = Set(current)
+        var seen = Set<CGWindowID>()
+        return ([focused].compactMap { $0 } + tileSlots.joined() + current).filter {
+            present.contains($0) && seen.insert($0).inserted
         }
     }
 
