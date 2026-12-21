@@ -123,7 +123,7 @@ struct SuperLayoutSettingsView: View {
             SettingsSection("This Desktop", icon: "display.2") {
                 ForEach(Array(NSScreen.screens.enumerated()), id: \.offset) { index, screen in
                     if index > 0 { Divider() }
-                    DisplayLayoutRow(screen: screen)
+                    DisplayLayoutRow(screen: screen, number: index + 1)
                 }
             }
 
@@ -187,6 +187,12 @@ struct SuperLayoutSettingsView: View {
 private struct DisplayLayoutRow: View {
     @EnvironmentObject var appState: AppState
     let screen: NSScreen
+    let number: Int
+
+    /// A virtual or remote display can have no name.
+    private var title: String {
+        screen.localizedName.isEmpty ? "Display \(number)" : screen.localizedName
+    }
 
     private var selection: Binding<String> {
         Binding(
@@ -202,7 +208,7 @@ private struct DisplayLayoutRow: View {
     }
 
     var body: some View {
-        SettingsRow(screen.localizedName, subtitle: "The desktop showing on this display now") {
+        SettingsRow(title, subtitle: "The desktop showing on this display now") {
             Picker("", selection: selection) {
                 Text("Tile").tag(SuperLayout.tile.rawValue)
                 Text("Full").tag(SuperLayout.full.rawValue)

@@ -66,7 +66,7 @@ enum MacOSAutoRearrangeSpaces {
     }
 
     static var bannerDetail: String {
-        "macOS changes desktop order based on recent use, which shifts numbers in Rapto. In \(paneName) → \(sectionName), turn off “\(optionTitle)”."
+        "macOS changes desktop order based on recent use, which shifts the desktop numbers in Super Space. In \(paneName) → \(sectionName), turn off “\(optionTitle)”."
     }
 
     static func openSettings() {
