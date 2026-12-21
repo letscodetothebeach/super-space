@@ -8,16 +8,6 @@
 
 import Foundation
 
-/// The actions whose keys the menu shows, read from the active preset. An action without a
-/// binding shows no key.
-enum MenuBarShortcutAction {
-    /// Full <-> Tile. Shown on the Tile and Full rows.
-    static let toggleLayout: HotkeyAction = .toggleLayout
-
-    /// Pause/Resume. Nil until `HotkeyAction` has a pause case; then return it here, e.g. `.togglePause`.
-    static let pause: HotkeyAction? = nil
-}
-
 /// The symbol and text of the menu bar item.
 struct MenuBarLabelContent: Equatable {
     let symbol: String
@@ -67,8 +57,8 @@ struct MenuBarSnapshot: Equatable {
     let screens: [ScreenRow]
     let frontApp: FrontApp?
     let showsSpaceDock: Bool
-    /// Key of the layout toggle, e.g. "⌥F"; nil when unbound.
-    let layoutKey: String?
-    /// Key of Pause/Resume; nil when unbound or when the action does not exist yet.
-    let pauseKey: String?
+    /// Keys of the menu's actions in the active preset; nil when unbound.
+    let toggleLayoutKey: HotkeyBinding?
+    let cycleLayoutKey: HotkeyBinding?
+    let pauseKey: HotkeyBinding?
 }

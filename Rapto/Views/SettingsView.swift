@@ -1841,9 +1841,9 @@ struct AboutSettingsView: View {
             }
 
             SettingsSection("Help", icon: "questionmark.circle") {
-                SettingsRow("Onboarding") {
-                    Button("Show Onboarding") {
-                        appState.showOnboarding()
+                SettingsRow("Welcome") {
+                    Button("Show Welcome") {
+                        SuperSpaceWelcomeWindowController.shared.show(appState: appState)
                     }
                     .buttonStyle(.neu)
                     .disabled(!appState.canReplayOnboarding)

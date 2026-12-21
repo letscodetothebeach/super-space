@@ -260,7 +260,7 @@ nonisolated struct HotkeyBinding: Codable, Hashable {
 
     /// The character a key types in the user's Latin keyboard layout, so the
     /// label is right on any layout and stays readable with a non-Latin one active.
-    private static func layoutCharacter(for keyCode: UInt32) -> String? {
+    static func layoutCharacter(for keyCode: UInt32) -> String? {
         guard let code = UInt16(exactly: keyCode),
               let source = TISCopyCurrentASCIICapableKeyboardLayoutInputSource()?.takeRetainedValue(),
               let layoutPointer = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else { return nil }

@@ -169,8 +169,8 @@ struct MenuBarView: View {
         ForEach(snapshot.screens) { row in
             Section(row.title) {
                 Picker(selection: layoutBinding(screenID: row.screenID, current: row.layout)) {
-                    shortcutRow("Tile", key: snapshot.layoutKey).tag(SuperLayout.tile.rawValue)
-                    shortcutRow("Full", key: snapshot.layoutKey).tag(SuperLayout.full.rawValue)
+                    Text("Tile").tag(SuperLayout.tile.rawValue)
+                    Text("Full").tag(SuperLayout.full.rawValue)
                     Text("Off").tag("off")
                 } label: {
                     Text("Layout: \(row.layout?.displayName ?? "Off")")
@@ -196,11 +196,19 @@ struct MenuBarView: View {
 
         Divider()
 
-        Button {
+        Button("Toggle Full / Tile") { appState.toggleSuperLayout() }
+            .menuShortcut(snapshot.toggleLayoutKey)
+            .disabled(snapshot.isPaused)
+        Button("Cycle Layout") { appState.cycleSuperLayout() }
+            .menuShortcut(snapshot.cycleLayoutKey)
+            .disabled(snapshot.isPaused)
+
+        Divider()
+
+        Button(snapshot.isPaused ? "Resume Super Space" : "Pause Super Space") {
             appState.isPaused.toggle()
-        } label: {
-            shortcutRow(snapshot.isPaused ? "Resume Super Space" : "Pause Super Space", key: snapshot.pauseKey)
         }
+        .menuShortcut(snapshot.pauseKey)
 
         Toggle("Space Dock", isOn: Binding(
             get: { snapshot.showsSpaceDock },
@@ -235,17 +243,19 @@ struct MenuBarView: View {
             }
         )
     }
+}
 
-    /// A menu row with its key at the right, like a native key equivalent. It is plain text, not
-    /// `.keyboardShortcut`, so the global hotkeys stay the only handler of these keys.
+private extension View {
+    // MARK: - Workaround: menu shortcuts
+    // Cause: SwiftUI shows a menu item's key only through `.keyboardShortcut`.
+    // Context: The global hotkey handles these keys before the menu sees them, so the menu
+    //          shows the key and acts only on a click.
     @ViewBuilder
-    private func shortcutRow(_ title: String, key: String?) -> some View {
-        HStack {
-            Text(title)
-            if let key {
-                Spacer()
-                Text(key)
-            }
+    func menuShortcut(_ binding: HotkeyBinding?) -> some View {
+        if let shortcut = binding?.menuShortcut {
+            keyboardShortcut(shortcut)
+        } else {
+            self
         }
     }
 }

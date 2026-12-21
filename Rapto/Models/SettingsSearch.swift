@@ -323,7 +323,7 @@ enum SettingsSearch {
         ),
         SettingsSearchEntry(
             id: "about.onboarding",
-            title: "Show Onboarding",
+            title: "Show Welcome",
             subtitle: "Replay the first-launch walkthrough and permissions check",
             section: "Help",
             tab: .about,

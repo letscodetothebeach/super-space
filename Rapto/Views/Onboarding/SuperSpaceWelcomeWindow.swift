@@ -116,7 +116,8 @@ final class SuperSpaceWelcomeWindowController: NSObject, NSWindowDelegate {
         show(appState: appState)
     }
 
-    private func show(appState: AppState) {
+    /// Opens the window even when it was already done (About → Show Welcome).
+    func show(appState: AppState) {
         if let window {
             window.makeKeyAndOrderFront(nil)
             NSApp.activate()

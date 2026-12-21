@@ -53,9 +53,16 @@ extension AppState {
             screens: screens,
             frontApp: frontApp,
             showsSpaceDock: showsSpaceBar,
-            layoutKey: shortcutDisplayString(for: MenuBarShortcutAction.toggleLayout),
-            pauseKey: MenuBarShortcutAction.pause.flatMap { shortcutDisplayString(for: $0) }
+            toggleLayoutKey: shortcutBinding(for: .toggleLayout),
+            cycleLayoutKey: shortcutBinding(for: .cycleSuperLayout),
+            pauseKey: shortcutBinding(for: .togglePause)
         )
+    }
+
+    /// The key of `action` in the active preset; nil when unbound.
+    func shortcutBinding(for action: HotkeyAction) -> HotkeyBinding? {
+        guard startsServices else { return nil }
+        return currentHotkeyPreset().bindings[action]
     }
 
     private func menuSpaceName(forDisplayID displayID: String) -> String {
