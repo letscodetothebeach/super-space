@@ -676,7 +676,9 @@ class WindowResizeService: ObservableObject {
             _ = TourSandboxWindows.shared.setCGFrame(frame, for: window.windowID)
             return
         }
-        guard let element = axElements[window.windowID] ?? accessibilityService.getAXWindow(for: window) else { return }
+        // A divider drag while displays settle would write frames for an arrangement that is about to change
+        guard !accessibilityService.isDisplayChangeInProgress(),
+              let element = axElements[window.windowID] ?? accessibilityService.getAXWindow(for: window) else { return }
         axElements[window.windowID] = element
         mover.move(element, windowID: window.windowID, app: window.ownerPID, to: frame,
                    from: previous, first: first, retryingShrink: retryingShrink)

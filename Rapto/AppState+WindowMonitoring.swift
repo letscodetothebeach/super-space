@@ -796,6 +796,7 @@ extension AppState {
         lastKnownWindowIDs = Set(windowManager.enumerateWindows().map { $0.windowID })
         autoTilingService?.updateKnownWindowsWithoutRedistribute()
         groupIndicatorManager?.updateIndicators()
+        runPendingDisplayReconcile(reason: "session active")
     }
     
     @discardableResult

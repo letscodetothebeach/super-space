@@ -87,6 +87,17 @@ nonisolated enum DisplayGeometry {
         return hypot(dx, dy)
     }
 
+    /// The display whose layout a window is a member of: the one holding its center, else the one it
+    /// overlaps most. A window with no part on any display is on none: it has left (moved by an app, by
+    /// macOS, by a display change) and is brought back by the rescue, not tiled from where it is.
+    static func member(of frame: CGRect, in displays: [DisplayInfo]) -> DisplayInfo? {
+        if let hit = display(containing: CGPoint(x: frame.midX, y: frame.midY), in: displays) { return hit }
+        return displays
+            .map { (display: $0, share: visibleShare(of: frame, on: $0.frame)) }
+            .filter { $0.share > 0 }
+            .max { $0.share < $1.share }?.display
+    }
+
     /// The display a window belongs to. A window whose center is on a display belongs to it. Otherwise
     /// (the center is on no display, which happens when macOS or a disconnect has moved it away) it is
     /// the display it overlaps most, else `lastKnown`, else the nearest. Nil only without displays.

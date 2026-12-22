@@ -16,6 +16,9 @@
 - With Auto-hide on, the thin bar opens almost at once when the pointer reaches it and closes a moment after the pointer leaves, with a short slide, like the Dock.
 - Dragging a window onto another slot in Tile or Full now adds it to the front of that slot's stack instead of swapping. The slot it left keeps its other windows, or takes one from the largest stack if it would be empty. The keyboard swap still swaps.
 
+### Fixes: Multiple displays
+- Connecting or disconnecting a display no longer throws your windows around. Rapto waits until macOS has finished, brings back any window that ended up off the screen, and puts windows back on a display when it returns, in the same place and order.
+
 ### Fixes: Layouts and overlay
 - When you switch focus, move a window, or swap windows, Rapto now prefers the window or space directly in the direction you chose.
 - When you switch focus to a group, Rapto now selects the window you see on top, even after you move a window into or out of the group.

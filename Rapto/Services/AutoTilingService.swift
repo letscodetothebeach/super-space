@@ -197,6 +197,10 @@ class AutoTilingService: ObservableObject {
     var isWindowEligibleOverride: ((WindowInfo) -> Bool)?
     var batchSetFramesHandler: (([AccessibilityService.BatchFrameTarget]) -> [CGWindowID: Bool])?
     var windowMoveInProgress: () -> Bool
+    /// True while a display change settles. macOS is still moving windows and the main display may be
+    /// changing, so no redistribution, snap back, window comparison or Tile memory write happens then; the
+    /// reconcile pass that ends the phase tiles each display once. Set by AppState.
+    var isDisplayChangeInProgress: () -> Bool = { false }
     
     private let redistributeDebounceDelay: TimeInterval = 0.15
     
@@ -476,6 +480,13 @@ class AutoTilingService: ObservableObject {
         return activeScreens.contains(screenID)
     }
     
+    /// Drops the redistributions scheduled or queued for the old display arrangement.
+    func cancelScheduledWork() {
+        for item in redistributeWorkItems.values { item.cancel() }
+        redistributeWorkItems.removeAll()
+        pendingRedistributions.removeAll()
+    }
+
     func redistributeNow() {
         for screenID in activeScreens {
             redistributeWindows(forScreenID: screenID)
@@ -755,7 +766,8 @@ class AutoTilingService: ObservableObject {
 
     func runPendingRedistributions() {
         // Keep the request queued while a drag can still change its destination.
-        guard !spaceChangeInProgress, !pendingRedistributions.isEmpty, !windowMoveInProgress() else { return }
+        guard !spaceChangeInProgress, !pendingRedistributions.isEmpty, !windowMoveInProgress(),
+              !isDisplayChangeInProgress() else { return }
         // A sync can deliver another switch synchronously and invalidate pending work.
         guard syncSpacesBeforeRedistribution?() != false, isActive, !spaceChangeInProgress else { return }
         let pending = pendingRedistributions
@@ -877,18 +889,7 @@ class AutoTilingService: ObservableObject {
         }
         workspaceObservers.append(activateObserver)
         
-        let screenObserver = NotificationCenter.default.addObserver(
-            forName: NSApplication.didChangeScreenParametersNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            logger.info("Screen parameters changed, redistributing")
-            guard let self else { return }
-            Task { @MainActor [weak self] in
-                self?.scheduleRedistribution()
-            }
-        }
-        workspaceObservers.append(screenObserver)
+        // A display change is not handled here: AppState settles it first and tiles each display once at the end.
         
         let unhideObserver = notificationCenter.addObserver(
             forName: NSWorkspace.didUnhideApplicationNotification,
@@ -957,7 +958,7 @@ class AutoTilingService: ObservableObject {
     /// Compares each screen's windows with the known ones and lays the screen out again when they changed.
     /// The change has to still be there after `verifyDelay`: windows of other desktops flash by during a switch
     private func checkForWindowChanges(verifyDelay: TimeInterval) async {
-        guard isActive, UserSession.isActive else { return }
+        guard isActive, UserSession.isActive, !isDisplayChangeInProgress() else { return }
         guard !isCheckingWindows else {
             recheckRequested = true
             return
@@ -979,7 +980,8 @@ class AutoTilingService: ObservableObject {
     }
 
     func observeDisplayMove(windowID: CGWindowID, pid: pid_t, frame: CGRect) {
-        guard isActive, !spaceChangeInProgress, !windowMoveInProgress(), let layoutManager else { return }
+        guard isActive, !spaceChangeInProgress, !windowMoveInProgress(), !isDisplayChangeInProgress(),
+              let layoutManager else { return }
         for screenID in activeScreens where knownWindowIDsPerScreen[screenID]?.contains(windowID) == true {
             guard let screen = screenManager.screen(for: screenID) else { continue }
             let bounds = screenManager.convertToCGCoordinates(frame: screen.frame, for: screen)
@@ -1054,7 +1056,7 @@ class AutoTilingService: ObservableObject {
 
     func compareWindowsWithKnown(verifyDelay: TimeInterval) async {
         // A window being dragged is between screens; it is handled after the drop
-        guard !windowMoveInProgress() else { return }
+        guard !windowMoveInProgress(), !isDisplayChangeInProgress() else { return }
         func snapshot() -> [WindowInfo] {
             let windows = enumerateWindowsProvider?() ?? windowManager.enumerateWindows()
             return isWindowEligibleOverride.map { windows.filter($0) } ?? filterEligibleWindows(windows)
@@ -1324,7 +1326,7 @@ class AutoTilingService: ObservableObject {
     /// Reads slot assignments from layoutManager and handles cross-screen moves
     private func snapBackWindows(releasedAt: Date) {
         // The next mouse-up will check the final drop if a new drag has started.
-        guard isActive, !windowMoveInProgress() else { return }
+        guard isActive, !windowMoveInProgress(), !isDisplayChangeInProgress() else { return }
         guard !snapBackDisabled else {
             debugLog("AutoTiling", "Snap-back skipped (disabled for resize)")
             return
@@ -1688,6 +1690,10 @@ class AutoTilingService: ObservableObject {
     /// Schedule a debounced window redistribution for a specific screen only
     /// This prevents cross-monitor redistribution when windows change on one screen
     func scheduleRedistribution(forScreenID screenID: String) {
+        guard !isDisplayChangeInProgress() else {
+            logger.debug("Skipping scheduleRedistribution for screen \(screenID) - displays are settling")
+            return
+        }
         guard !spaceChangeInProgress else {
             logger.debug("Skipping scheduleRedistribution for screen \(screenID) - Space change in progress")
             return
@@ -1700,8 +1706,8 @@ class AutoTilingService: ObservableObject {
             guard let self else { return }
             Task { @MainActor [weak self] in
                 guard let self, self.desktopGeneration(forScreenID: screenID) == desktop else { return }
-                guard !self.spaceChangeInProgress, UserSession.isActive else {
-                    logger.debug("Skipping redistribution for screen \(screenID) after debounce - Space change in progress")
+                guard !self.spaceChangeInProgress, !self.isDisplayChangeInProgress(), UserSession.isActive else {
+                    logger.debug("Skipping redistribution for screen \(screenID) after debounce - Space change or display change in progress")
                     return
                 }
                 self.redistributeWindows(forScreenID: screenID)
@@ -1734,6 +1740,10 @@ class AutoTilingService: ObservableObject {
         logger.info("redistributeWindows called for screen \(screenID), savedSpaceID: \(savedSpaceID ?? "nil")")
 
         guard activeScreens.contains(screenID) else { return }
+        guard !isDisplayChangeInProgress() else {
+            logger.notice("Not redistributing screen \(screenID, privacy: .public): displays are settling")
+            return
+        }
         let currentSpaceID = currentSpaceIDForScreen?(screenID)
         if let savedSpaceID, let currentSpaceID, currentSpaceID != savedSpaceID { return }
 
@@ -2208,7 +2218,7 @@ class AutoTilingService: ObservableObject {
     }
 
     /// In memory only, keyed by `"\(spaceID)|\(screenID)"`.
-    private var tileMemories: [String: TileMemory] = [:]
+    private(set) var tileMemories: [String: TileMemory] = [:]
     /// What the next redistribution of a screen lays out after a Full/Tile switch. The switch
     /// redistributes at once unless the layout is busy, so a few seconds covers the retry; a
     /// later, unrelated redistribution must not bring an old arrangement back.
@@ -2241,6 +2251,8 @@ class AutoTilingService: ObservableObject {
     /// Remembers the live Tile arrangement of the current desktop on `screenID`. Moves made in Tile
     /// (swap, drag) are in the live layout, so the memory follows them at the next leave.
     private func rememberTileArrangement(forScreenID screenID: String) {
+        // Windows are between displays while they settle; that is not an arrangement to come back to.
+        guard !isDisplayChangeInProgress() else { return }
         guard let layoutManager, let screen = screenManager.screen(for: screenID) else { return }
         // A switch back to Tile that has not been laid out yet leaves Full's single stack in the
         // live layout; keep the memory it is about to restore (rapid ⌥F ⌥F ⌥F).
@@ -2622,22 +2634,14 @@ class AutoTilingService: ObservableObject {
         }
     }
     
+    /// The windows that belong to `screen`. A window whose center is on a display belongs to that display.
+    /// A window whose center is on no display but that still overlaps one (the sliver left after a disconnect)
+    /// belongs to the display it overlaps most; dropping it would leave it half off screen and never tiled again.
+    /// A window with no part on any display has left; the rescue after a display change brings it back first.
     private func filterWindowsOnScreen(_ windows: [WindowInfo], screen: NSScreen) -> [WindowInfo] {
-        let screenFrame = screen.frame
-        
-        return windows.filter { window in
-            let windowCenter = CGPoint(
-                x: window.frame.midX,
-                y: window.frame.midY
-            )
-            
-            // Convert window center from CG coordinates to AppKit coordinates
-            let primaryScreenHeight = NSScreen.screens.first?.frame.height ?? screenFrame.height
-            let appKitY = primaryScreenHeight - windowCenter.y
-            let appKitCenter = CGPoint(x: windowCenter.x, y: appKitY)
-            
-            return screenFrame.contains(appKitCenter)
-        }
+        let displays = screenManager.allScreens().map { screenManager.displayInfo(for: $0) }
+        let target = screenManager.identifier(for: screen)
+        return windows.filter { DisplayGeometry.member(of: $0.frame, in: displays)?.id == target }
     }
     
     /// Sort windows by priority for zone assignment

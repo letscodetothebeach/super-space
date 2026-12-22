@@ -71,10 +71,27 @@ extension AppState {
 
     // MARK: - Screen Change Handling
     
+    /// Every service that writes frames or saves layouts asks `isDisplayChangeInProgress` first.
+    func wireDisplayChangeGate() {
+        let displayChangeInProgress: () -> Bool = { [weak self] in self?.isDisplayChangeInProgress ?? false }
+        accessibilityService.isDisplayChangeInProgress = displayChangeInProgress
+        layoutManager.isDisplayChangeInProgress = displayChangeInProgress
+        autoTilingService?.isDisplayChangeInProgress = displayChangeInProgress
+        snapBackService?.isDisplayChangeInProgress = displayChangeInProgress
+    }
+
     func setupScreenChangeHandler() {
+        wireDisplayChangeGate()
+        if startsServices {
+            startDisplayChangeMonitoring()
+        }
+        // A screen change starts the settling phase; the reconcile pass at its end calls handleScreensChanged.
         screenManager.onScreensChanged = { [weak self] in
-            Task { @MainActor in
-                self?.handleScreensChanged()
+            guard let self else { return }
+            if self.startsServices {
+                MainActor.assumeIsolated { self.displaySettling.begin(reason: "screen parameters") }
+            } else {
+                Task { @MainActor in self.handleScreensChanged() }
             }
         }
         layoutManager.stampSavedFramesWithVisibleArea()
@@ -171,7 +188,13 @@ extension AppState {
     }
     
     func handleScreensChanged(confirmScreenLoss: Bool = false) {
-        guard UserSession.isActive, !isPaused else { return }
+        // Missed while paused or in the background: done when Rapto resumes (runPendingDisplayReconcile)
+        guard UserSession.isActive, !isPaused else {
+            pendingDisplayReconcile = true
+            return
+        }
+        // While displays settle the reconcile pass at the end of the phase calls this
+        guard !displaySettling.isSettling, !(startsServices && screenManager.screenCount == 0) else { return }
         if isOverlayVisible, overlayScreen == nil {
             dismissOverlay()
         }
@@ -200,6 +223,8 @@ extension AppState {
             screenLossCheck = Task { @MainActor [weak self] in
                 try? await Task.sleep(nanoseconds: 3_000_000_000)
                 guard let self, !Task.isCancelled, !self.isPaused, self.pauseGeneration == capturedPauseGen else { return }
+                // A new display event is being settled; its reconcile pass starts a new 3 s wait if the screen is still gone
+                guard !self.displaySettling.isSettling else { return }
                 self.handleScreensChanged(confirmScreenLoss: true)
             }
             objectWillChange.send()
@@ -347,7 +372,7 @@ extension AppState {
     
     /// Move the frontmost window to another screen
     func moveWindowToScreen(direction: HotkeyManager.MoveToScreenDirection) {
-        guard !isPaused else { return }
+        guard !isPaused, !isDisplayChangeInProgress else { return }
         debugLog("AppState"," ⚠️ moveWindowToScreen CALLED with direction: \(direction)")
         
         guard screenManager.isMultiMonitor else {

@@ -81,17 +81,25 @@ class ScreenManager {
     
     // MARK: - Screen Access Methods
     
-    /// `NSScreen.main`, or the primary screen if main is nil.
-    /// - Note: Crashes when no screen is connected at all.
+    /// The screen last returned by `activeScreen()`. While every display is gone (a lid closed with nothing
+    /// else connected, a display going to sleep) its frame is the best answer there is.
+    private var lastActiveScreen: NSScreen?
+
+    /// `NSScreen.main`, or the primary screen if main is nil; nil when no screen is connected.
+    func activeScreenIfAvailable() -> NSScreen? {
+        let screen = NSScreen.main ?? NSScreen.screens.first
+        if let screen { lastActiveScreen = screen }
+        return screen
+    }
+
+    /// `NSScreen.main`, or the primary screen if main is nil. With no screen connected it is the last one
+    /// that was. Callers that can run while displays come and go check `screenCount` first.
     func activeScreen() -> NSScreen {
-        if let main = NSScreen.main {
-            return main
+        if let screen = activeScreenIfAvailable() ?? lastActiveScreen {
+            return screen
         }
-        guard let firstScreen = NSScreen.screens.first else {
-            logger.error("No screens available - this should never happen on macOS")
-            fatalError("No screens available on macOS system")
-        }
-        return firstScreen
+        logger.error("No screens available and none seen before")
+        fatalError("No screens available on macOS system")
     }
     
     /// All coordinates here are in AppKit space. A focused window can straddle
@@ -170,13 +178,16 @@ class ScreenManager {
     
     // MARK: - Window-to-Screen Mapping
     
-    /// The screen containing the window's center, or the closest screen to it
+    /// The screen containing the window's center. A window whose center is on no screen belongs to the
+    /// screen it overlaps most, else the nearest (measured to the screen's edge, not its center).
     func screen(for window: WindowInfo) -> NSScreen {
-        let windowCenter = CGPoint(
-            x: window.frame.midX,
-            y: window.frame.midY
-        )
-        return screen(at: windowCenter) ?? activeScreen()
+        let screens = allScreens()
+        let displays = screens.map { displayInfo(for: $0) }
+        if let owner = DisplayGeometry.owner(of: window.frame, in: displays),
+           let match = screens.first(where: { identifier(for: $0) == owner.id }) {
+            return match
+        }
+        return activeScreen()
     }
     
     /// The screen at a point in CG coordinates (origin top-left), or the closest screen to it

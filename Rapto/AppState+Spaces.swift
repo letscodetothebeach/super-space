@@ -173,6 +173,8 @@ extension AppState {
         let screenName = screenManager.displayName(for: screen)
         
         debugLog("AppState", " Display Space changed: display=\(displayID) screen=\(screenName) space='\(oldSpaceID)' -> '\(newSpaceID)'")
+        // Windows of this desktop could not be looked at while it was out of sight during a display change
+        rescueOnFirstVisit(ofDesktop: newSpaceID, screenID: screenID)
         if !oldSpaceID.isEmpty {
             let screenState = layoutManager.state(forScreenID: screenID)
             if screenState.isActive && screenState.belongsTo(spaceID: oldSpaceID) {
@@ -806,6 +808,8 @@ extension AppState {
         screenFrame overrideScreenFrame: CGRect? = nil,
         isShownAtRealFrame: ((WindowInfo) -> Bool)? = nil
     ) {
+        // Window frames are in between displays while they settle; they are not the slots' frames
+        guard !isDisplayChangeInProgress else { return }
         let screenState = layoutManager.state(forScreenID: screenID)
         guard screenState.isActive else { return }
         

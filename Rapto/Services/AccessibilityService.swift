@@ -29,6 +29,13 @@ class AccessibilityService {
 
     let allowsWindowControl: Bool
 
+    /// True while a display change settles: any frame written then belongs to an arrangement that is about to
+    /// change, so every write is refused. Set by AppState; the reconcile pass runs after the phase has ended.
+    var isDisplayChangeInProgress: () -> Bool = { false }
+
+    /// Whether a window frame may be written now.
+    private var writesAllowed: Bool { allowsWindowControl && !isDisplayChangeInProgress() }
+
     init(
         configureSystemTimeout: Bool = true,
         allowsWindowControl: Bool = AccessibilityService.allowsWindowControl()
@@ -463,7 +470,7 @@ class AccessibilityService {
     
     @discardableResult
     func setWindowPosition(_ window: WindowInfo, position: CGPoint, file: String = #file, line: Int = #line, function: String = #function) -> Bool {
-        guard allowsWindowControl else { return false }
+        guard writesAllowed else { return false }
         let caller = "\((file as NSString).lastPathComponent):\(line) \(function)"
         debugLog("AccessibilityService", " setWindowPosition '\(window.title)' to (\(position.x), \(position.y)) [caller: \(caller)]")
         
@@ -479,7 +486,7 @@ class AccessibilityService {
 
     @discardableResult
     func setWindowSize(_ window: WindowInfo, size: CGSize) -> Bool {
-        guard allowsWindowControl else { return false }
+        guard writesAllowed else { return false }
         logger.info("Setting size for window \(window.windowID) to (\(size.width) x \(size.height))")
         
         guard let axWindow = getAXWindow(for: window) else {
@@ -688,7 +695,7 @@ class AccessibilityService {
         _ targets: [BatchFrameTarget],
         onWillMove: (() -> Void)? = nil
     ) -> [CGWindowID: Bool] {
-        guard allowsWindowControl else { return [:] }
+        guard writesAllowed else { return [:] }
         guard !targets.isEmpty else { return [:] }
 
         var results: [CGWindowID: Bool] = [:]
@@ -863,7 +870,7 @@ class AccessibilityService {
     func applySlotDrop(
         _ window: WindowInfo, frame: CGRect, cached: AXUIElement? = nil, learnMinimum: Bool = false
     ) {
-        guard allowsWindowControl else { return }
+        guard writesAllowed else { return }
         let id = window.windowID
         if TourSandboxWindows.contains(id) {
             setWindowFrame(window, frame: frame)
@@ -895,7 +902,7 @@ class AccessibilityService {
         axWindow: AXUIElement, frame: CGRect, windowTitle: String = "",
         windowID: CGWindowID
     ) -> Bool {
-        guard allowsWindowControl else { return false }
+        guard writesAllowed else { return false }
         var pid: pid_t = 0
         guard AXUIElementGetPid(axWindow, &pid) == .success, pid > 0,
               WindowAccess.canControl(pid: pid), AppResponsiveness.isResponding(pid),
@@ -1028,7 +1035,7 @@ class AccessibilityService {
     /// Moves and resizes a window, looking its AXWindow up once for both
     @discardableResult
     func setWindowFrame(_ window: WindowInfo, frame: CGRect) -> Bool {
-        guard allowsWindowControl else { return false }
+        guard writesAllowed else { return false }
         if TourSandboxWindows.contains(window.windowID) {
             return MainActor.assumeIsolated {
                 TourSandboxWindows.shared.setCGFrame(frame, for: window.windowID)

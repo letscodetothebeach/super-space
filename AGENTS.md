@@ -39,6 +39,10 @@ launch). Do not "finish" the rename there.
   initializer. Its behaviour lives in extensions, one file per area (`AppState+Modes.swift`,
   `AppState+Hotkeys.swift`, `AppState+WindowMonitoring.swift` and so on). New stored
   properties go in `AppState.swift`; new behaviour goes in the extension for its area.
+  Display changes: `AppState+DisplayChange.swift` runs the settling phase and the one reconcile pass
+  after it; the decisions are pure types in `Services/` (`DisplaySettling`, `WindowRescue`,
+  `DisplayPlacementMemory`, `DisplayGeometry`). While `isDisplayChangeInProgress` is true no frame is
+  written and no layout or Tile memory saved.
   `HotkeyManager` handles Carbon events. `DirectionalHotkeys` manages registrations
   for focus, move and swap actions.
 - `RaptoTests/`: unit tests with Swift Testing (`import Testing`, `@Test`), not XCTest.

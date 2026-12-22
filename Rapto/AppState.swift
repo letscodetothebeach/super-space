@@ -1181,6 +1181,22 @@ class AppState: ObservableObject {
     var screenLossCheck: Task<Void, Never>?
     /// Screens whose layout was cleared when they went away
     var lostScreenIDs: Set<String> = []
+
+    // MARK: - Display Changes (AppState+DisplayChange.swift)
+    let displaySettling = DisplaySettleController()
+    let displayReconfigurationMonitor = DisplayReconfigurationMonitor()
+    /// Where windows were at the last settled moment, per display arrangement. Memory only.
+    var placementMemory = DisplayPlacementMemory()
+    var rescueLedger = RescueLedger()
+    /// A display change ended while Rapto was paused, locked or without a screen: reconcile when it can
+    var pendingDisplayReconcile = false
+    /// The arrangement the last reconcile pass ended with
+    var lastReconciledDisplays: [DisplayInfo] = []
+    var placementRecorder: Timer?
+    var placementRecordCount = 0
+    var displayChangeObservers: [NSObjectProtocol] = []
+    /// Incremented when a settling phase starts; delayed rescue retries from an earlier phase stop.
+    var displayChangeGeneration = 0
     
     // MARK: - State Used by the Extensions
     // Stored properties of the code in AppState+*.swift: extensions cannot hold them.

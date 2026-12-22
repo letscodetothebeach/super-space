@@ -233,6 +233,8 @@ extension AppState {
         }
         let actions = pauseResumeActionsOverride ?? makeLivePauseResumeActions()
         performResumeFromPause(actions: actions)
+        // A display change that came while paused was only noted
+        runPendingDisplayReconcile(reason: "resume")
         logger.info("Rapto resumed: window management and shortcuts active")
         debugLog("AppState", " Rapto resumed")
     }

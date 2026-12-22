@@ -169,7 +169,7 @@ class SnapBackService: ObservableObject {
 
     /// Puts the windows of a screen's layout into their slot frames as they are now.
     func moveWindowsToSlots(forScreenID screenID: String) {
-        guard layoutManager != nil else { return }
+        guard layoutManager != nil, !isDisplayChangeInProgress() else { return }
         moveToSlots(on: [screenID], windows: enumerateWindowsProvider?() ?? windowManager.enumerateWindows())
     }
 
@@ -263,7 +263,11 @@ class SnapBackService: ObservableObject {
         logger.debug("Mouse monitors removed")
     }
     
+    /// True while a display change settles: a drop then is not compared with a layout of the old arrangement.
+    var isDisplayChangeInProgress: () -> Bool = { false }
+
     private func snapBackWindows(releasedAt: Date) {
+        guard !isDisplayChangeInProgress() else { return }
         if let swapDrop = lastSwapDropAt, abs(swapDrop.timeIntervalSince(releasedAt)) < 0.25 {
             debugLog("SnapBackService", " Skipped (this drop swapped windows)")
             return

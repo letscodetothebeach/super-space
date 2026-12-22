@@ -1595,7 +1595,15 @@ class WindowLayoutManager: ObservableObject {
         return "\(legacyV3KeyPrefix)\(spaceID)"
     }
     
+    /// True while a display change settles: windows are between displays, so what is laid out now must
+    /// not replace a saved layout. Set by AppState.
+    var isDisplayChangeInProgress: () -> Bool = { false }
+
     func saveLayoutInfo(forSpaceID spaceID: String, screenID: String) {
+        guard !isDisplayChangeInProgress() else {
+            logger.notice("Not saving the layout while displays settle")
+            return
+        }
         guard let layoutState = screenStates[screenID],
               let template = layoutState.template else {
             return
