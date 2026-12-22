@@ -62,7 +62,7 @@ nonisolated struct DragHint: Equatable, Sendable {
     enum Target: Equatable, Sendable {
         case window(ownerName: String, sameApp: Bool)
         case emptySlot
-        /// Auto-tiling on the same display, where dropping onto another window always swaps.
+        /// Auto-tiling on the same display, where dropping onto another window stacks the dragged window in that slot.
         case swapOnlyWindow
     }
 
@@ -80,7 +80,7 @@ nonisolated struct DragHint: Equatable, Sendable {
         guard showsHints else { return nil }
 
         if target == .swapOnlyWindow {
-            return DragHint(title: "Swap", detail: nil)
+            return DragHint(title: "Stack", detail: nil)
         }
 
         if requiresControlForSwap && moveRequiresShift {
@@ -105,7 +105,7 @@ nonisolated struct DragHint: Equatable, Sendable {
                         )
                     )
                 case .swapOnlyWindow:
-                    return DragHint(title: "Swap", detail: nil)
+                    return DragHint(title: "Stack", detail: nil)
                 }
             }
             // Plain drag when both modifiers are required does nothing
@@ -134,7 +134,7 @@ nonisolated struct DragHint: Equatable, Sendable {
                     )
                 )
             case .swapOnlyWindow:
-                return DragHint(title: "Swap", detail: nil)
+                return DragHint(title: "Stack", detail: nil)
             }
         }
 
@@ -153,7 +153,7 @@ nonisolated struct DragHint: Equatable, Sendable {
                         )
                     )
                 case .swapOnlyWindow:
-                    return DragHint(title: "Swap", detail: nil)
+                    return DragHint(title: "Stack", detail: nil)
                 }
             }
             return target == .emptySlot

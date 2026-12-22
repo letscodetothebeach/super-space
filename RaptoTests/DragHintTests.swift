@@ -178,7 +178,7 @@ struct DragHintTests {
             isGroupingEnabled: true,
             learnedKeys: []
         )
-        #expect(autoSwap == DragHint(title: "Swap", detail: nil))
+        #expect(autoSwap == DragHint(title: "Stack", detail: nil))
 
         let emptyOwner = DragHint.swapOrMove(
             showsHints: true,

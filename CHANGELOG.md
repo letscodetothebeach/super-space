@@ -20,6 +20,7 @@ the first open-source release. Earlier releases, 2.0 to 5.76, are described on
 - Add the Super Space Apps Settings page: Never Tile and Shortcuts Off lists with add, remove and a read-only copy of Rapto's lists.
 
 ### Changed
+- Merge on drop in Auto Tiling: dragging a window onto another slot adds it to the front of that slot's stack (`WindowLayoutManager.mergeWindow`, `mergedSlots`) and refills the slot it left from the largest stack, the last on a tie (`refillEmptySlots`). `restoredTileSlots` keeps stacks in any slot. The keyboard swap is unchanged.
 - Show a short Super Space welcome window (Accessibility status, main keys, Done) on first launch and whenever Accessibility is missing at launch, instead of the Rapto onboarding.
 - Keep Window Flow unassigned when a shortcut edit frees its default key in an older Custom preset. Users can reassign it in Settings or reset the preset.
 

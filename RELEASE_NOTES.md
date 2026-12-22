@@ -7,7 +7,7 @@
 - You can now choose a display and desktop for mode and layout changes in Terminal. If you switch desktops first, Rapto skips the change.
 
 ### Improvements
--
+- Dragging a window onto another slot in Tile or Full now adds it to the front of that slot's stack instead of swapping. The slot it left keeps its other windows, or takes one from the largest stack if it would be empty. The keyboard swap still swaps.
 
 ### Fixes: Layouts and overlay
 - When you switch focus, move a window, or swap windows, Rapto now prefers the window or space directly in the direction you chose.

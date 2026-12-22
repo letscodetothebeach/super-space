@@ -123,9 +123,13 @@ class WindowSwapService: ObservableObject {
     /// A locked window is neither dragged into another slot nor a drop target
     var isWindowLocked: ((CGWindowID) -> Bool)?
 
-    /// Drops on this window's screen always swap. Auto Tiling keeps one window per slot,
-    /// so a move would leave a slot empty. Drops on another screen follow the modifier settings.
+    /// Drops on this window's screen never choose between swap and move by modifier: the dragged
+    /// window always acts as in a swap drag. Drops on another screen follow the modifier settings.
     var swapsOnly: ((WindowInfo) -> Bool)?
+
+    /// A swap drop that merges instead: the dragged window joins the front of the target's slot
+    /// and the slot it left is refilled by the layout. True for windows in two slots of one Auto Tiling screen.
+    var mergesDrop: ((_ dragged: WindowInfo, _ target: WindowInfo) -> Bool)?
 
     /// Windows of another Auto Tiling screen are no target for a move: the dragged window joins that screen.
     /// A swap still swaps with them
@@ -317,6 +321,9 @@ class WindowSwapService: ObservableObject {
             if moveRequiresShift && NSEvent.modifierFlags.contains(.shift) {
                 HintKeyStore.recordCompletedUse(of: .moveKey)
             }
+        } else if isSwapPending, mergesDrop?(dragged, target) == true {
+            logger.info("Merge drop: window \(dragged.windowID) onto the slot of window \(target.windowID)")
+            performMove(dragged: dragged, target: target)
         } else if isSwapPending {
             logger.info("Swap operation: window \(dragged.windowID) with window \(target.windowID)")
             performSwap(dragged: dragged, target: target, draggedOriginalFrame: originalFrame)
@@ -590,7 +597,7 @@ class WindowSwapService: ObservableObject {
                     isGroupingEnabled: isGroupingEnabled,
                     learnedKeys: HintKeyStore.learnedKeys()
                 )
-                showPreview(for: target, isMove: moveActive, hint: hint)
+                showPreview(for: target, isMove: moveActive || mergesDrop?(dragged, target) == true, hint: hint)
             } else {
                 hidePreview()
             }

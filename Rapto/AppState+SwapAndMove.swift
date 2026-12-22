@@ -116,6 +116,14 @@ extension AppState {
             guard let self else { return false }
             return self.mode(for: self.screenManager.screen(for: window)) == .autoTiling
         }
+        windowSwapService?.mergesDrop = { [weak self] dragged, target in
+            guard let self,
+                  let from = self.layoutManager.findWindowAcrossScreens(dragged.windowID),
+                  let onto = self.layoutManager.findWindowAcrossScreens(target.windowID),
+                  from.screenID == onto.screenID, from.slotIndex != onto.slotIndex,
+                  let screen = self.screenManager.screen(for: from.screenID) else { return false }
+            return self.mode(for: screen) == .autoTiling
+        }
         windowSwapService?.joinsScreenOf = { [weak self] dragged, target in
             guard let self else { return false }
             let targetScreen = self.screenManager.screen(for: target)
@@ -191,7 +199,16 @@ extension AppState {
                 return
             }
             
-            self.layoutManager.moveWindowToSlot(windowID: movedWindowID, targetWindowID: targetWindowID, forScreenID: screenID)
+            if let screen = self.screenManager.screen(for: screenID), self.mode(for: screen) == .autoTiling {
+                // Auto Tiling stacks in any slot; the slot the window left is refilled, and the
+                // window that fills it is laid out by the redistribution.
+                guard let refilled = self.layoutManager.mergeWindow(movedWindowID, intoSlotOf: targetWindowID, forScreenID: screenID) else { return }
+                if !refilled.isEmpty {
+                    self.scheduleAutoTilingAfterMove(forScreenID: screenID, delay: .milliseconds(100))
+                }
+            } else {
+                self.layoutManager.moveWindowToSlot(windowID: movedWindowID, targetWindowID: targetWindowID, forScreenID: screenID)
+            }
             
             self.refreshGroupIndicatorsAfterWindowMove()
             
