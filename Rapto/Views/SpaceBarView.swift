@@ -14,6 +14,8 @@ struct SpaceBarView: View {
     @ObservedObject private var themeManager = ThemeManager.shared
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var drag: GlyphDrag?
+    /// The desktop under the pointer: an inactive desktop stays dimmed until pointed at
+    @State private var hoveredSpaceID: SpaceBarSpace.ID?
 
     private struct GlyphDrag {
         let glyphID: String
@@ -141,6 +143,14 @@ struct SpaceBarView: View {
             .accessibilityAddTraits(.isButton)
     }
 
+    /// Inactive desktops are dimmed so the current one stands out; pointing at one, or dragging
+    /// an app onto it, brings it back to full strength.
+    private func segmentOpacity(_ space: SpaceBarSpace) -> Double {
+        if space.isCurrent || isDropTarget(space) { return 1 }
+        if hoveredSpaceID == space.id { return followsMenuBar ? 0.95 : 0.9 }
+        return 0.4
+    }
+
     private func spaceSegment(_ space: SpaceBarSpace) -> some View {
         HStack(spacing: 5) {
             Text("\(space.number)")
@@ -192,7 +202,16 @@ struct SpaceBarView: View {
                     .fill(ink.opacity(isPlain ? (isDark ? 0.22 : 0.12) : (isDark ? 0.16 : 0.10)))
             }
         }
-        .opacity(space.isCurrent || isDropTarget(space) ? 1 : (followsMenuBar ? 0.85 : 0.72))
+        .opacity(segmentOpacity(space))
+        .saturation(space.isCurrent || hoveredSpaceID == space.id || isDropTarget(space) ? 1 : 0.35)
+        .animation(.easeOut(duration: 0.15), value: hoveredSpaceID)
+        .onHover { inside in
+            if inside {
+                hoveredSpaceID = space.id
+            } else if hoveredSpaceID == space.id {
+                hoveredSpaceID = nil
+            }
+        }
         .background(
             GeometryReader { geo in
                 Color.clear.preference(

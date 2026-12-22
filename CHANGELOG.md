@@ -9,7 +9,6 @@ the first open-source release. Earlier releases, 2.0 to 5.76, are described on
 [rapto.app/changelog](https://rapto.app/changelog).
 
 ## [Unreleased]
-
 ### Added
 - Add `GroupIndicatorGlass` (Clear, Clear + frost, Frosted; setting `groupIndicatorGlass`, default Clear) and `StackBarGlassView`, an `NSGlassEffectView` surface with an optional HUD frost and dim, ported from Super Tab's panel; the Settings preview hosts the same view. The 0.1.3 `groupIndicatorTransparency` value migrates once (>= 0.5 Clear, >= 0.2 Clear + frost, else Frosted) and its key is removed; backups keep reading the old key.
 - Add eight drop zones for the Stack Bar drag (`GroupIndicatorDropZones`, a click-through `StackBarDropZonesWindow`): the zone nearest the pointer is highlighted, a drop glides the bar there and saves `groupIndicatorPosition`, Escape cancels. The free drag offsets (`displacedOrigins`, the return timer) are removed.
@@ -25,6 +24,7 @@ the first open-source release. Earlier releases, 2.0 to 5.76, are described on
 - Add the Super Space Apps Settings page: Never Tile and Shortcuts Off lists with add, remove and a read-only copy of Rapto's lists.
 
 ### Changed
+- Space Dock: inactive desktop segments are dimmed (opacity and saturation) until hovered or a drop target.
 - Auto-hide opens after 60 ms of pointer rest (was 0.4 s) and closes 0.25 s after the pointer leaves (was 1.5 s); a cycle key press holds the bar open for 1.2 s. The 0.1 s polling timer is replaced by global and local mouse-moved monitors plus one one-shot timer for the pending delay (`GroupIndicatorAutoHide.nextCheck`), and open/close resizes the bar window with a 0.18 s animation without a window poll.
 - A cycle key press lists the windows once (the second `refreshWindowInfo` pass is gone), no longer polls the bars before and after the raise, and queues one debounced poll after the last press. Changing the Position no longer rebuilds the bars.
 - Merge on drop in Auto Tiling: dragging a window onto another slot adds it to the front of that slot's stack (`WindowLayoutManager.mergeWindow`, `mergedSlots`) and refills the slot it left from the largest stack, the last on a tie (`refillEmptySlots`). `restoredTileSlots` keeps stacks in any slot. The keyboard swap is unchanged.

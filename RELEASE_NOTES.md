@@ -8,6 +8,7 @@
 - You can now choose a display and desktop for mode and layout changes in Terminal. If you switch desktops first, Rapto skips the change.
 
 ### Improvements
+- The Space Dock dims the desktops you are not on, so the current one stands out. Point at a desktop to see it at full strength.
 - The Stack Bar now uses real Liquid Glass, like Super Tab, with a Glass choice in Settings: Clear (the default), Clear + frost or Frosted. It replaces the Transparency slider.
 - Drag the Stack Bar and eight spots light up on the window: the four corners and the middle of each edge. Let go and the bar glides to the nearest one and stays there. Escape cancels.
 - The Stack Bar's front icon now changes the instant you press Option+Tab or Option+Shift+Tab, not a moment after the window switches.
