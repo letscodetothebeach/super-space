@@ -186,6 +186,13 @@ nonisolated struct GroupIndicatorAutoHide: Equatable {
     /// When the pointer last went in or out.
     private var since: TimeInterval = 0
 
+    /// A key press opens the bar as if the pointer had rested on it, then the usual close delay
+    /// counts from now (or from when the pointer leaves, if it is on the bar).
+    mutating func reveal(now: TimeInterval) {
+        phase = .expanded
+        if !pointerInside { since = now }
+    }
+
     @discardableResult
     mutating func update(pointerInside inside: Bool, now: TimeInterval) -> Phase {
         if inside != pointerInside {
@@ -873,6 +880,19 @@ class FloatingGroupIndicatorManager {
 
     // MARK: - Dragging aside
     
+    /// Option+Tab and Option+Shift+Tab: with Auto-hide on, open the bars so the new front window shows,
+    /// and let them close again a moment after the last press.
+    func revealForCycle() {
+        guard appState?.groupIndicatorAutoHide == true else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        for key in indicatorWindows.keys {
+            var state = autoHideStates[key] ?? GroupIndicatorAutoHide()
+            state.reveal(now: now)
+            autoHideStates[key] = state
+        }
+        updateIndicators()
+    }
+
     private func isCollapsed(key: IndicatorKey) -> Bool {
         guard appState?.groupIndicatorAutoHide == true else { return false }
         return (autoHideStates[key]?.phase ?? .collapsed) == .collapsed

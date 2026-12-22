@@ -3,7 +3,7 @@
 ## Version 6.13
 
 ### New
-- Settings has a Stack Bar section: turn the icon bar of a stacked window on or off, pin it to the corners or the middle of any of the four edges, pick its size, and make its glass more or less transparent with a live preview.
+- Settings has a Stack Bar section: turn the icon bar of a stacked window on or off, pin it to the corners or the middle of any of the four edges, pick its size, make its glass more or less transparent, and let it shrink to a thin bar that opens when you rest the pointer on it or press Option+Tab. A live preview shows your choices.
 - You can now check how windows are arranged across your displays with a single command in Terminal.
 - You can now choose a display and desktop for mode and layout changes in Terminal. If you switch desktops first, Rapto skips the change.
 

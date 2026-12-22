@@ -446,6 +446,18 @@ struct StackBarTests {
         #expect(state.update(pointerInside: false, now: 3.4 + GroupIndicatorAutoHide.collapseDelay + 0.01) == .collapsed)
     }
 
+    @Test("Auto-hide: a cycling key press opens the bar and it closes after the last press")
+    func autoHideRevealForCycle() {
+        var state = GroupIndicatorAutoHide()
+        state.reveal(now: 5)
+        #expect(state.phase == .expanded)
+        #expect(state.update(pointerInside: false, now: 5.5) == .expanded)
+        // A second press restarts the countdown.
+        state.reveal(now: 6)
+        #expect(state.update(pointerInside: false, now: 6 + GroupIndicatorAutoHide.collapseDelay - 0.1) == .expanded)
+        #expect(state.update(pointerInside: false, now: 6 + GroupIndicatorAutoHide.collapseDelay + 0.01) == .collapsed)
+    }
+
     @Test("Auto-hide delays are the specified short open and slower close")
     func autoHideDelays() {
         #expect((0.3...0.5).contains(GroupIndicatorAutoHide.expandDelay))
@@ -488,5 +500,24 @@ struct StackBarTests {
 
         // Registering defaults is process-wide, so the table is read instead of registered here.
         #expect(SuperSpaceDefaults.values["groupIndicatorsHidden"] as? Bool == false)
+    }
+}
+
+@Suite("Super Space shortcut rows")
+struct SuperSpaceShortcutRowsTests {
+
+    @Test("Every action bound in the Super Space preset has a row on the Shortcuts page")
+    func everyBoundActionHasARow() {
+        let rows = Set(SuperSpaceShortcutRows.allActions)
+        let bound = Set(HotkeyPreset.superSpace.bindings.keys)
+        #expect(bound.subtracting(rows).isEmpty, "No row for: \(bound.subtracting(rows).map(\.displayName).sorted())")
+    }
+
+    @Test("No action has two rows, and every row can be bound")
+    func rowsAreUnique() {
+        let actions = SuperSpaceShortcutRows.allActions
+        #expect(Set(actions).count == actions.count)
+        // The page covers focus, swap, layouts, stack, pause and the desktops 1 to 9 plus previous and next.
+        #expect(actions.count == 4 + 4 + 2 + 2 + 1 + 2 + 9)
     }
 }

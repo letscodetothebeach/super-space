@@ -1048,54 +1048,24 @@ struct ShortcutsSettingsView: View {
                     .padding(.bottom, 16)
             }
 
-            SettingsSection("Focus", icon: "arrow.up.left.and.arrow.down.right") {
-                EditableHotkeyRow(action: .focusUp, binding: currentBinding(for: .focusUp), onBindingChanged: { updateBinding(.focusUp, $0) })
-                Divider()
-                EditableHotkeyRow(action: .focusLeft, binding: currentBinding(for: .focusLeft), onBindingChanged: { updateBinding(.focusLeft, $0) })
-                Divider()
-                EditableHotkeyRow(action: .focusDown, binding: currentBinding(for: .focusDown), onBindingChanged: { updateBinding(.focusDown, $0) })
-                Divider()
-                EditableHotkeyRow(action: .focusRight, binding: currentBinding(for: .focusRight), onBindingChanged: { updateBinding(.focusRight, $0) })
-            }
-
-            SettingsSection("Swap", icon: "arrow.left.arrow.right") {
-                EditableHotkeyRow(action: .swapUp, binding: currentBinding(for: .swapUp), onBindingChanged: { updateBinding(.swapUp, $0) })
-                Divider()
-                EditableHotkeyRow(action: .swapLeft, binding: currentBinding(for: .swapLeft), onBindingChanged: { updateBinding(.swapLeft, $0) })
-                Divider()
-                EditableHotkeyRow(action: .swapDown, binding: currentBinding(for: .swapDown), onBindingChanged: { updateBinding(.swapDown, $0) })
-                Divider()
-                EditableHotkeyRow(action: .swapRight, binding: currentBinding(for: .swapRight), onBindingChanged: { updateBinding(.swapRight, $0) })
-            }
-
-            SettingsSection("Layout", icon: "rectangle.split.2x1") {
-                EditableHotkeyRow(action: .toggleLayout, binding: currentBinding(for: .toggleLayout), onBindingChanged: { updateBinding(.toggleLayout, $0) })
-                Divider()
-                EditableHotkeyRow(action: .cycleSuperLayout, binding: currentBinding(for: .cycleSuperLayout), onBindingChanged: { updateBinding(.cycleSuperLayout, $0) })
-            }
-
-            SettingsSection("Stack", icon: "square.stack") {
-                EditableHotkeyRow(action: .cycleGroupForward, binding: currentBinding(for: .cycleGroupForward), onBindingChanged: { updateBinding(.cycleGroupForward, $0) })
-                Divider()
-                EditableHotkeyRow(action: .cycleGroupBackward, binding: currentBinding(for: .cycleGroupBackward), onBindingChanged: { updateBinding(.cycleGroupBackward, $0) })
-            }
-
-            SettingsSection("Desktops", icon: "rectangle.stack") {
-                EditableHotkeyRow(action: .switchToPreviousDesktop, binding: currentBinding(for: .switchToPreviousDesktop), onBindingChanged: { updateBinding(.switchToPreviousDesktop, $0) })
-                Divider()
-                EditableHotkeyRow(action: .switchToNextDesktop, binding: currentBinding(for: .switchToNextDesktop), onBindingChanged: { updateBinding(.switchToNextDesktop, $0) })
-                Divider()
-                DisclosureGroup("Desktop 1 to 9") {
-                    VStack(spacing: 0) {
-                        ForEach(Array(HotkeyAction.switchToDesktopNumbered.enumerated()), id: \.element) { index, action in
-                            if index > 0 { Divider() }
-                            EditableHotkeyRow(action: action, binding: currentBinding(for: action), onBindingChanged: { updateBinding(action, $0) })
+            ForEach(SuperSpaceShortcutRows.sections, id: \.title) { section in
+                SettingsSection(section.title, icon: section.icon) {
+                    ForEach(Array(section.actions.enumerated()), id: \.element) { index, action in
+                        if index > 0 { Divider() }
+                        shortcutRow(action)
+                    }
+                    if let foldedTitle = section.foldedTitle {
+                        Divider()
+                        DisclosureGroup(foldedTitle) {
+                            VStack(spacing: 0) {
+                                ForEach(Array(section.foldedActions.enumerated()), id: \.element) { index, action in
+                                    if index > 0 { Divider() }
+                                    shortcutRow(action)
+                                }
+                            }
                         }
                     }
                 }
-            }
-            SettingsSection("Pause", icon: "pause.circle") {
-                EditableHotkeyRow(action: .togglePause, binding: currentBinding(for: .togglePause), onBindingChanged: { updateBinding(.togglePause, $0) })
             }
         }
         .environment(\.shortcutRowsContext, rowsContext)
@@ -1116,6 +1086,10 @@ struct ShortcutsSettingsView: View {
         .onDisappear {
             appState.isRecordingShortcut = false
         }
+    }
+
+    private func shortcutRow(_ action: HotkeyAction) -> some View {
+        EditableHotkeyRow(action: action, binding: currentBinding(for: action), onBindingChanged: { updateBinding(action, $0) })
     }
 
     private func updateBinding(_ action: HotkeyAction, _ binding: HotkeyBinding?) {
