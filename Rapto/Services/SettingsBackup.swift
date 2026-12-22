@@ -44,7 +44,7 @@ nonisolated enum SettingsBackup {
         "defaultModeForNewSpaces", "defaultTemplateForNewSpaces",
         "isGroupingEnabled", "enableScrollToSwitch", "autoGroupSameApp",
         "groupIndicatorSize", "groupIndicatorPosition", "groupIndicatorOrientation", "groupIndicatorsHidden",
-        "groupIndicatorTransparency", "groupIndicatorAutoHide",
+        "groupIndicatorGlass", "groupIndicatorTransparency", "groupIndicatorAutoHide",
         "swapRequiresOption", "moveRequiresShift", "minimizeOthersOnApply", "snapBackEnabled",
         "autoTilingPreferences", "SUEnableAutomaticChecks",
         // Appearance
@@ -81,7 +81,7 @@ nonisolated enum SettingsBackup {
             return .nonNegativeNumber
 
         case "defaultModeForNewSpaces", "defaultTemplateForNewSpaces",
-             "groupIndicatorSize", "groupIndicatorPosition", "groupIndicatorOrientation",
+             "groupIndicatorSize", "groupIndicatorPosition", "groupIndicatorOrientation", "groupIndicatorGlass",
              "appTheme", "settingsTheme",
              "spaceBarPresentation", "spaceBarStyle",
              "focusModeDoubleTapModifier", "floatingDoubleTapModifier",

@@ -708,7 +708,6 @@ class AppState: ObservableObject {
             if startsServices {
                 UserDefaults.standard.set(groupIndicatorPosition.rawValue, forKey: "groupIndicatorPosition")
             }
-            groupIndicatorManager?.hideAll()
             groupIndicatorManager?.updateIndicators()
         }
     }
@@ -723,16 +722,11 @@ class AppState: ObservableObject {
         }
     }
 
-    /// 0 is a nearly solid tint behind the Stack Bar's icons, 1 is clear glass.
-    @Published var groupIndicatorTransparency: Double = GroupIndicatorLook.defaultTransparency {
+    /// How the Stack Bar's Liquid Glass is dressed: clear, clear under a frost, or frosted.
+    @Published var groupIndicatorGlass: GroupIndicatorGlass = GroupIndicatorGlass.defaultValue {
         didSet {
-            let clamped = GroupIndicatorLook.clamped(groupIndicatorTransparency)
-            if clamped != groupIndicatorTransparency {
-                groupIndicatorTransparency = clamped
-                return
-            }
             if startsServices {
-                UserDefaults.standard.set(groupIndicatorTransparency, forKey: "groupIndicatorTransparency")
+                UserDefaults.standard.set(groupIndicatorGlass.rawValue, forKey: GroupIndicatorGlass.defaultsKey)
             }
             groupIndicatorManager?.updateIndicators()
         }
@@ -1908,9 +1902,8 @@ class AppState: ObservableObject {
             groupIndicatorAutoHide = defaults.bool(forKey: "groupIndicatorAutoHide")
         }
 
-        if defaults.object(forKey: "groupIndicatorTransparency") != nil {
-            groupIndicatorTransparency = defaults.double(forKey: "groupIndicatorTransparency")
-        }
+        // 0.1.3 stored a Transparency slider; it picks a glass once and is then removed.
+        groupIndicatorGlass = GroupIndicatorGlass.load(from: defaults, finishMigration: startsServices)
         
         if defaults.object(forKey: "groupIndicatorsHidden") != nil {
             groupIndicatorsHidden = defaults.bool(forKey: "groupIndicatorsHidden")

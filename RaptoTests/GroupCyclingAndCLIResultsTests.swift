@@ -233,7 +233,7 @@ struct GroupCyclingAndCLIResultsTests {
         }
     }
 
-    @Test("A same-app cycle refreshes the highlight once the window order catches up")
+    @Test("A cycle refreshes the highlight once, after the window order catches up")
     func sameAppCycleRefreshesIndicator() throws {
         let state = AppState(startServices: false)
         let ctx = activeScreenFrame(for: state)
@@ -255,13 +255,14 @@ struct GroupCyclingAndCLIResultsTests {
         }
 
         #expect(state.cycleActiveWindowGroup(direction: .forward).isPerformed)
-        #expect(indicators.updates == [301])
+        // No poll per press: the bar's marker is set directly and one refresh is queued
+        #expect(indicators.updates.isEmpty)
         let refresh = try #require(state.indicatorUpdateWorkItem)
         // Simulate WindowServer publishing the new order after the raise returns.
         indicators.frontID = 302
         refresh.perform()
         refresh.cancel()
-        #expect(indicators.updates == [301, 302])
+        #expect(indicators.updates == [302])
         #expect(raises == [302])
 
         #expect(state.cycleActiveWindowGroup(direction: .backward).isPerformed)

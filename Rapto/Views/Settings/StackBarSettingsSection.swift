@@ -3,7 +3,7 @@
 //  Rapto
 //
 //  The Stack Bar section of Super Space's Layout page: show or hide, position, size,
-//  transparency, and a live preview of the bar on a sample window.
+//  glass, and a live preview of the bar on a sample window.
 //
 
 import SwiftUI
@@ -49,7 +49,7 @@ struct StackBarSettingsSection: View {
 
             Divider()
 
-            SettingsRow("Position", subtitle: "Where it sits inside the stacked window. It runs along the edge you pick") {
+            SettingsRow("Position", subtitle: "Where it sits inside the stacked window. You can also drag the bar to one of the eight spots") {
                 Picker("", selection: $appState.groupIndicatorPosition) {
                     ForEach(GroupIndicatorPosition.allCases) { position in
                         Text(position.title).tag(position)
@@ -75,15 +75,14 @@ struct StackBarSettingsSection: View {
 
             Divider()
 
-            SettingsRow("Transparency", subtitle: "How much of the window behind shows through the glass. The icons stay solid") {
-                HStack(spacing: 8) {
-                    Slider(value: $appState.groupIndicatorTransparency, in: 0...1, step: 0.05)
-                        .frame(width: 140)
-                    Text("\(Int((appState.groupIndicatorTransparency * 100).rounded()))%")
-                        .font(.callout.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .frame(width: 40, alignment: .trailing)
+            SettingsRow("Glass", subtitle: "Clear lets the window behind show through. Frosted blurs it away") {
+                Picker("", selection: $appState.groupIndicatorGlass) {
+                    ForEach(GroupIndicatorGlass.allCases) { glass in
+                        Text(glass.title).tag(glass)
+                    }
                 }
+                .pickerStyle(.menu)
+                .frame(width: 130)
                 .disabled(!isShown.wrappedValue)
             }
 
@@ -100,7 +99,7 @@ struct StackBarSettingsSection: View {
             StackBarPreview(
                 position: appState.groupIndicatorPosition,
                 size: appState.groupIndicatorSize,
-                transparency: appState.groupIndicatorTransparency
+                glass: appState.groupIndicatorGlass
             )
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
@@ -110,11 +109,11 @@ struct StackBarSettingsSection: View {
 }
 
 /// The Stack Bar drawn on a sample window over a colorful backdrop, using the same frame math and
-/// view as the real bar, so position, size and transparency can be judged without a stack of windows.
+/// view and glass as the real bar, so position, size and glass can be judged without a stack of windows.
 private struct StackBarPreview: View {
     let position: GroupIndicatorPosition
     let size: GroupIndicatorSize
-    let transparency: Double
+    let glass: GroupIndicatorGlass
 
     private static let windowSize = CGSize(width: 320, height: 190)
     private static let backdropInset: CGFloat = 20
@@ -123,6 +122,10 @@ private struct StackBarPreview: View {
     private static let icons: [NSImage?] = sampleBundleIDs.map { id in
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)
             .map { NSWorkspace.shared.icon(forFile: $0.path) }
+    }
+
+    private var barSize: CGSize {
+        GroupIndicatorGeometry.badgeSize(windowCount: Self.icons.count, size: size, orientation: position.orientation)
     }
 
     private var barOrigin: CGPoint {
@@ -146,7 +149,6 @@ private struct StackBarPreview: View {
             activeWindowID: 1,
             size: size,
             position: position,
-            transparency: transparency,
             isScrollEnabled: false,
             onSelect: { _ in },
             onStep: { _ in }
@@ -154,7 +156,8 @@ private struct StackBarPreview: View {
         ZStack(alignment: .topLeading) {
             backdrop
             sampleWindow
-            GroupIndicatorBadge(model: model)
+            StackBarGlassPreview(model: model, look: glass)
+                .frame(width: barSize.width, height: barSize.height)
                 .offset(x: barOrigin.x + Self.backdropInset, y: barOrigin.y + Self.backdropInset)
         }
         .frame(width: Self.windowSize.width + Self.backdropInset * 2, height: Self.windowSize.height + Self.backdropInset * 2)

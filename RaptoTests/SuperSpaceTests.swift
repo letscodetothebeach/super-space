@@ -472,24 +472,13 @@ struct StackBarTests {
         }
     }
 
-    @Test("Transparency maps to the tint over the glass and is kept in range")
-    func transparencyTint() {
-        #expect(GroupIndicatorLook.tintOpacity(transparency: 1) == 0)
-        #expect(GroupIndicatorLook.tintOpacity(transparency: 0) > 0.5)
-        #expect(GroupIndicatorLook.tintOpacity(transparency: 0.25) > GroupIndicatorLook.tintOpacity(transparency: 0.75))
-        #expect(GroupIndicatorLook.clamped(-3) == 0)
-        #expect(GroupIndicatorLook.clamped(7) == 1)
-        #expect(GroupIndicatorLook.clamped(.nan) == GroupIndicatorLook.defaultTransparency)
-        #expect(GroupIndicatorLook.tintOpacity(transparency: 5) == 0)
-    }
-
-    @Test("Auto-hide: a collapsed bar opens only after the pointer rests on it")
+    @Test("Auto-hide: a collapsed bar opens once the pointer has stayed on it past the short fly-by delay")
     func autoHideExpandsAfterDelay() {
         var state = GroupIndicatorAutoHide()
         #expect(state.phase == .collapsed)
         #expect(state.update(pointerInside: false, now: 0) == .collapsed)
         #expect(state.update(pointerInside: true, now: 1) == .collapsed)
-        #expect(state.update(pointerInside: true, now: 1 + GroupIndicatorAutoHide.expandDelay - 0.05) == .collapsed)
+        #expect(state.update(pointerInside: true, now: 1 + GroupIndicatorAutoHide.expandDelay - 0.02) == .collapsed)
         #expect(state.update(pointerInside: true, now: 1 + GroupIndicatorAutoHide.expandDelay + 0.01) == .expanded)
     }
 
@@ -497,42 +486,67 @@ struct StackBarTests {
     func autoHideIgnoresFlyBy() {
         var state = GroupIndicatorAutoHide()
         state.update(pointerInside: true, now: 10)
-        state.update(pointerInside: false, now: 10.2)
+        state.update(pointerInside: false, now: 10.03)
         // Back in: the wait starts again from the new entry.
-        state.update(pointerInside: true, now: 10.3)
-        #expect(state.update(pointerInside: true, now: 10.6) == .collapsed)
-        #expect(state.update(pointerInside: true, now: 10.3 + GroupIndicatorAutoHide.expandDelay + 0.01) == .expanded)
+        state.update(pointerInside: true, now: 10.04)
+        #expect(state.update(pointerInside: true, now: 10.07) == .collapsed)
+        #expect(state.update(pointerInside: true, now: 10.04 + GroupIndicatorAutoHide.expandDelay + 0.01) == .expanded)
     }
 
-    @Test("Auto-hide: an open bar closes a while after the pointer leaves, and stays open if it comes back")
+    @Test("Auto-hide: an open bar closes shortly after the pointer leaves, and stays open if it comes back")
     func autoHideCollapsesAfterDelay() {
         var state = GroupIndicatorAutoHide()
         state.update(pointerInside: true, now: 0)
         #expect(state.update(pointerInside: true, now: 1) == .expanded)
         #expect(state.update(pointerInside: false, now: 2) == .expanded)
-        #expect(state.update(pointerInside: false, now: 2 + GroupIndicatorAutoHide.collapseDelay - 0.1) == .expanded)
+        #expect(state.update(pointerInside: false, now: 2 + GroupIndicatorAutoHide.collapseDelay - 0.05) == .expanded)
         // The pointer returns in time: the countdown is cancelled.
-        #expect(state.update(pointerInside: true, now: 3.2) == .expanded)
-        #expect(state.update(pointerInside: false, now: 3.4) == .expanded)
-        #expect(state.update(pointerInside: false, now: 3.4 + GroupIndicatorAutoHide.collapseDelay + 0.01) == .collapsed)
+        #expect(state.update(pointerInside: true, now: 2.2) == .expanded)
+        #expect(state.update(pointerInside: false, now: 2.4) == .expanded)
+        #expect(state.update(pointerInside: false, now: 2.4 + GroupIndicatorAutoHide.collapseDelay + 0.01) == .collapsed)
     }
 
-    @Test("Auto-hide: a cycling key press opens the bar and it closes after the last press")
+    @Test("Auto-hide: a cycling key press opens the bar, holds it, and it closes after the last press")
     func autoHideRevealForCycle() {
         var state = GroupIndicatorAutoHide()
         state.reveal(now: 5)
         #expect(state.phase == .expanded)
-        #expect(state.update(pointerInside: false, now: 5.5) == .expanded)
-        // A second press restarts the countdown.
+        // Longer than the close delay, still held open for the new front icon to be seen
+        #expect(state.update(pointerInside: false, now: 5 + GroupIndicatorAutoHide.collapseDelay + 0.3) == .expanded)
+        // A second press restarts the hold.
         state.reveal(now: 6)
-        #expect(state.update(pointerInside: false, now: 6 + GroupIndicatorAutoHide.collapseDelay - 0.1) == .expanded)
-        #expect(state.update(pointerInside: false, now: 6 + GroupIndicatorAutoHide.collapseDelay + 0.01) == .collapsed)
+        #expect(state.update(pointerInside: false, now: 6 + GroupIndicatorAutoHide.revealHold - 0.1) == .expanded)
+        #expect(state.update(pointerInside: false, now: 6 + GroupIndicatorAutoHide.revealHold + 0.01) == .collapsed)
     }
 
-    @Test("Auto-hide delays are the specified short open and slower close")
+    @Test("Auto-hide says when to look again, so no polling timer is needed")
+    func autoHideNextCheck() {
+        var state = GroupIndicatorAutoHide()
+        #expect(state.nextCheck(now: 0) == nil)
+        state.update(pointerInside: true, now: 1)
+        #expect(state.nextCheck(now: 1) == GroupIndicatorAutoHide.expandDelay)
+        let partway = state.nextCheck(now: 1.02) ?? -1
+        #expect(abs(partway - (GroupIndicatorAutoHide.expandDelay - 0.02)) < 0.0001)
+        state.update(pointerInside: true, now: 1.1)
+        #expect(state.phase == .expanded)
+        #expect(state.nextCheck(now: 1.1) == nil)
+        state.update(pointerInside: false, now: 2)
+        #expect(state.nextCheck(now: 2) == GroupIndicatorAutoHide.collapseDelay)
+        state.update(pointerInside: false, now: 2.3)
+        #expect(state.phase == .collapsed)
+        #expect(state.nextCheck(now: 2.3) == nil)
+
+        // A revealed bar waits out the hold, not only the close delay
+        var revealed = GroupIndicatorAutoHide()
+        revealed.reveal(now: 10)
+        let hold = revealed.nextCheck(now: 10) ?? 0
+        #expect(abs(hold - GroupIndicatorAutoHide.revealHold) < 0.0001)
+    }
+
+    @Test("Auto-hide opens almost at once and closes in a quarter second, like the Dock")
     func autoHideDelays() {
-        #expect((0.3...0.5).contains(GroupIndicatorAutoHide.expandDelay))
-        #expect((1.0...2.0).contains(GroupIndicatorAutoHide.collapseDelay))
+        #expect((0...0.08).contains(GroupIndicatorAutoHide.expandDelay))
+        #expect((0.2...0.3).contains(GroupIndicatorAutoHide.collapseDelay))
     }
 
     @Test("The mini bar is thin, grows with the window count and stays inside the full bar at every position")
@@ -563,11 +577,10 @@ struct StackBarTests {
 
     // No AppState and no register(): both change the defaults of the whole test process,
     // which other suites read (the shortcut preset).
-    @Test("Defaults: bar shown, top right, fairly transparent")
+    @Test("Defaults: bar shown, top right, clear glass")
     func defaults() {
         #expect(GroupIndicatorPosition.defaultValue == .topRight)
-        #expect(GroupIndicatorLook.defaultTransparency >= 0.5)
-        #expect(GroupIndicatorLook.defaultTransparency <= 0.8)
+        #expect(GroupIndicatorGlass.defaultValue == .clear)
 
         // Registering defaults is process-wide, so the table is read instead of registered here.
         #expect(SuperSpaceDefaults.values["groupIndicatorsHidden"] as? Bool == false)

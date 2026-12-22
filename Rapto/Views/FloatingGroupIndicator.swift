@@ -155,41 +155,30 @@ nonisolated enum GroupIndicatorSize: String, CaseIterable, Identifiable {
     }
 }
 
-/// How see-through the Stack Bar is. Transparency 0 puts a nearly solid tint behind the icons,
-/// 1 leaves clear glass; the icons themselves are never faded by it.
-nonisolated enum GroupIndicatorLook {
-    static let defaultTransparency: Double = 0.6
-    private static let maxTintOpacity: Double = 0.85
-
-    static func clamped(_ transparency: Double) -> Double {
-        guard transparency.isFinite else { return defaultTransparency }
-        return min(max(transparency, 0), 1)
-    }
-
-    /// Opacity of the dark (dark appearance) or white (light appearance) tint over the glass.
-    static func tintOpacity(transparency: Double) -> Double {
-        (1 - clamped(transparency)) * maxTintOpacity
-    }
-}
-
 /// Auto-hide timing for one Stack Bar, kept free of timers and the pointer so it can be tested:
-/// feed it where the pointer is and what time it is. A collapsed bar opens once the pointer has
-/// rested on it for `expandDelay`; an open bar closes once the pointer has been away for `collapseDelay`.
+/// feed it where the pointer is and what time it is. A collapsed bar opens as soon as the pointer
+/// has stayed on it for `expandDelay`, just long enough to ignore a fly-by; an open bar closes once
+/// the pointer has been away for `collapseDelay`, like the Dock. `nextCheck` says when to look again,
+/// so the owner needs no polling timer.
 nonisolated struct GroupIndicatorAutoHide: Equatable {
     enum Phase: Equatable { case collapsed, expanded }
 
-    static let expandDelay: TimeInterval = 0.4
-    static let collapseDelay: TimeInterval = 1.5
+    static let expandDelay: TimeInterval = 0.06
+    static let collapseDelay: TimeInterval = 0.25
+    /// A cycle key press keeps the bar open at least this long, so the new front icon can be seen.
+    static let revealHold: TimeInterval = 1.2
 
     private(set) var phase: Phase = .collapsed
     private var pointerInside = false
     /// When the pointer last went in or out.
     private var since: TimeInterval = 0
+    private var holdUntil: TimeInterval = 0
 
-    /// A key press opens the bar as if the pointer had rested on it, then the usual close delay
-    /// counts from now (or from when the pointer leaves, if it is on the bar).
+    /// A key press opens the bar as if the pointer had rested on it, and keeps it open for `revealHold`
+    /// (and the usual close delay after the pointer leaves, if it is on the bar).
     mutating func reveal(now: TimeInterval) {
         phase = .expanded
+        holdUntil = now + Self.revealHold
         if !pointerInside { since = now }
     }
 
@@ -202,12 +191,25 @@ nonisolated struct GroupIndicatorAutoHide: Equatable {
         switch phase {
         case .collapsed where inside && now - since >= Self.expandDelay:
             phase = .expanded
-        case .expanded where !inside && now - since >= Self.collapseDelay:
+        case .expanded where !inside && now - since >= Self.collapseDelay && now >= holdUntil:
             phase = .collapsed
         default:
             break
         }
         return phase
+    }
+
+    /// Seconds until the phase can change if nothing else happens; nil when it cannot (a collapsed bar
+    /// with the pointer away, an open bar with the pointer on it).
+    func nextCheck(now: TimeInterval) -> TimeInterval? {
+        switch phase {
+        case .collapsed where pointerInside:
+            return max(0, Self.expandDelay - (now - since))
+        case .expanded where !pointerInside:
+            return max(0, Self.collapseDelay - (now - since), holdUntil - now)
+        default:
+            return nil
+        }
     }
 }
 
@@ -317,17 +319,30 @@ class FloatingGroupIndicatorWindow: NSPanel {
         self.acceptsMouseMovedEvents = true
     }
     
-    /// Area (AppKit coordinates) the indicator may be dragged within
+    /// Area (AppKit coordinates) the bar follows the pointer in while it is dragged
     var dragBounds: NSRect?
-    /// Called with the new window origin when the user finishes dragging
-    var onDragEnded: ((NSPoint) -> Void)?
+    /// The bar was picked up: the drop zones show
+    var onDragBegan: (() -> Void)?
+    /// The pointer moved during a drag (screen coordinates, AppKit)
+    var onDragMoved: ((NSPoint) -> Void)?
+    /// The drag ended with a drop at the pointer position, or was cancelled with Escape
+    var onDragEnded: ((DragEnd) -> Void)?
+    /// The drag was cut short because the bar went away (rebuilt, hidden, closed)
+    var onDragAborted: (() -> Void)?
     private(set) var isBeingDragged = false
-    
+
+    enum DragEnd: Equatable {
+        case dropped(pointer: NSPoint)
+        case cancelled
+    }
+
     private let dragThreshold: CGFloat = 4
     private var pendingMouseDown: NSEvent?
+    private var dragCancelled = false
     private var dragStartMouse: NSPoint = .zero
     private var dragStartOrigin: NSPoint = .zero
-    
+    private var escapeWatch: Timer?
+
     // MARK: - Workaround: Delayed mouseDown to tell click from drag
     // SwiftUI's tap gesture would fire on mouseUp even after a drag, because the window moves with
     // the cursor. So mouseDown is held back and only delivered if the mouse is released without dragging.
@@ -338,10 +353,12 @@ class FloatingGroupIndicatorWindow: NSPanel {
             dragStartMouse = NSEvent.mouseLocation
             dragStartOrigin = frame.origin
             isBeingDragged = false
+            dragCancelled = false
             return
-            
+
         case .leftMouseDragged:
             guard pendingMouseDown != nil else { break }
+            if dragCancelled { return }
             let mouse = NSEvent.mouseLocation
             let dx = mouse.x - dragStartMouse.x
             let dy = mouse.y - dragStartMouse.y
@@ -349,45 +366,81 @@ class FloatingGroupIndicatorWindow: NSPanel {
                 guard hypot(dx, dy) >= dragThreshold else { return }
                 isBeingDragged = true
                 NSCursor.closedHand.push()
+                startEscapeWatch()
+                onDragBegan?()
             }
             setFrameOrigin(clampedOrigin(NSPoint(x: dragStartOrigin.x + dx, y: dragStartOrigin.y + dy)))
+            onDragMoved?(mouse)
             return
-            
+
         case .leftMouseUp:
             guard let mouseDown = pendingMouseDown else { break }
             pendingMouseDown = nil
             if isBeingDragged {
-                isBeingDragged = false
-                NSCursor.pop()
-                onDragEnded?(frame.origin)
+                finishDrag(.dropped(pointer: NSEvent.mouseLocation))
+                return
+            }
+            // The press was a drag that Escape cancelled: the release is not a click
+            if dragCancelled {
+                dragCancelled = false
                 return
             }
             super.sendEvent(mouseDown)
-            
+
         default:
             break
         }
         super.sendEvent(event)
     }
-    
+
     // Indicators are rebuilt while a drag can be going on: give the cursor back, mouseUp won't come here
     override func orderOut(_ sender: Any?) {
-        endDrag()
+        abortDrag()
         super.orderOut(sender)
     }
-    
+
     override func close() {
-        endDrag()
+        abortDrag()
         super.close()
     }
-    
-    private func endDrag() {
+
+    private func finishDrag(_ end: DragEnd) {
+        isBeingDragged = false
+        NSCursor.pop()
+        stopEscapeWatch()
+        onDragEnded?(end)
+    }
+
+    private func abortDrag() {
         pendingMouseDown = nil
         guard isBeingDragged else { return }
         isBeingDragged = false
         NSCursor.pop()
+        stopEscapeWatch()
+        onDragAborted?()
     }
-    
+
+    /// A non-activating panel gets no key events, and mouse events stop while the pointer rests,
+    /// so Escape is read from the keyboard state a few times a second.
+    private func startEscapeWatch() {
+        escapeWatch?.invalidate()
+        escapeWatch = Timer.scheduledTimer(withTimeInterval: 0.04, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.isBeingDragged else { return }
+                // 0x35 is the Escape key
+                if CGEventSource.keyState(.combinedSessionState, key: 0x35) {
+                    self.dragCancelled = true
+                    self.finishDrag(.cancelled)
+                }
+            }
+        }
+    }
+
+    private func stopEscapeWatch() {
+        escapeWatch?.invalidate()
+        escapeWatch = nil
+    }
+
     func clampedOrigin(_ origin: NSPoint) -> NSPoint {
         guard let bounds = dragBounds else { return origin }
         let x = min(max(origin.x, bounds.minX), max(bounds.minX, bounds.maxX - frame.width))
@@ -443,27 +496,30 @@ class FloatingGroupIndicatorManager {
     /// Kept stable so icons don't jump around when a different window becomes active.
     private var orderedWindows: [IndicatorKey: [WindowInfo]] = [:]
     
-    /// Window most recently activated from an indicator. Used for quick consecutive scrolls,
-    /// before the window server reports the new z-order.
-    private var pendingActive: [IndicatorKey: (windowID: CGWindowID, date: Date)] = [:]
-    private let pendingActiveLifetime: TimeInterval = 0.6
+    /// The icon marked as front right after a cycle key or an icon click, until the window server catches up
+    private var frontOverride = GroupIndicatorFrontOverride()
     
-    /// Indicators the user dragged aside: current window origin (AppKit coordinates)
-    private var displacedOrigins: [IndicatorKey: NSPoint] = [:]
-    /// Default frame of each indicator (AppKit coordinates), where a dragged indicator returns to
-    private var homeFrames: [IndicatorKey: NSRect] = [:]
-    /// When the cursor left the home area of a dragged indicator
-    private var cursorAwaySince: [IndicatorKey: Date] = [:]
-    private var returnTimer: Timer?
+    /// Where the bar was last placed: what a drag needs to show the drop zones and to snap
+    private struct DragLayout {
+        var slotCG: CGRect
+        var slotAppKit: NSRect
+        var windowCount: Int
+        var primaryScreenHeight: CGFloat
+    }
+    private var dragLayouts: [IndicatorKey: DragLayout] = [:]
+    private var dropZonesWindow: StackBarDropZonesWindow?
+    private var dragZones: [GroupIndicatorDropZone] = []
+    /// Bars gliding to a new frame (a drop zone, open or closed): the poll leaves their frame alone until they arrive
+    private var glidingKeys: Set<IndicatorKey> = []
+    private let snapDuration: TimeInterval = 0.22
     /// Auto-hide state of each bar, and the timer that watches the pointer while auto-hide is on
     private var autoHideStates: [IndicatorKey: GroupIndicatorAutoHide] = [:]
-    private var autoHideTimer: Timer?
+    /// Pointer moves arrive as events, not by polling; the one-shot timer only waits out a delay.
+    private var pointerMonitors: [Any] = []
+    private var autoHideDeadline: Timer?
+    private let collapseAnimationDuration: TimeInterval = 0.18
     /// The pointer counts as on the mini bar a little beyond its few points of size
     private let autoHideHitSlop: CGFloat = 6
-    /// How far around the home position the cursor still counts as "working there"
-    private let homeAreaMargin: CGFloat = 60
-    /// How long the cursor must stay away from the home area before the indicator returns
-    private let returnDelay: TimeInterval = 2.0
     
     private struct SlotCacheEntry: Equatable {
         let orderedWindowIDs: [CGWindowID]
@@ -471,10 +527,36 @@ class FloatingGroupIndicatorManager {
         let frame: CGRect
         let size: GroupIndicatorSize
         let position: GroupIndicatorPosition
-        let transparency: Double
+        let glass: GroupIndicatorGlass
         let isCollapsed: Bool
         /// Their icons are dimmed
         let notRespondingWindowIDs: [CGWindowID]
+
+        func with(isCollapsed: Bool) -> SlotCacheEntry {
+            SlotCacheEntry(
+                orderedWindowIDs: orderedWindowIDs,
+                activeWindowID: activeWindowID,
+                frame: frame,
+                size: size,
+                position: position,
+                glass: glass,
+                isCollapsed: isCollapsed,
+                notRespondingWindowIDs: notRespondingWindowIDs
+            )
+        }
+
+        func with(activeWindowID: CGWindowID?) -> SlotCacheEntry {
+            SlotCacheEntry(
+                orderedWindowIDs: orderedWindowIDs,
+                activeWindowID: activeWindowID,
+                frame: frame,
+                size: size,
+                position: position,
+                glass: glass,
+                isCollapsed: isCollapsed,
+                notRespondingWindowIDs: notRespondingWindowIDs
+            )
+        }
     }
     
     init(appState: AppState) {
@@ -486,7 +568,7 @@ class FloatingGroupIndicatorManager {
             debugLog("FloatingIndicator", "⚠️ updateIndicators() - appState is nil!")
             return 
         }
-        defer { syncAutoHideTimer() }
+        defer { syncAutoHideMonitoring() }
 
         if appState.isPaused {
             hideAll()
@@ -570,11 +652,9 @@ class FloatingGroupIndicatorManager {
         
         let existingSlotKeys = Set(allSlotsWithScreen.map(\.key))
         orderedWindows = orderedWindows.filter { existingSlotKeys.contains($0.key) }
-        pendingActive = pendingActive.filter { existingSlotKeys.contains($0.key) }
-        for key in displacedOrigins.keys where !currentKeys.contains(key) {
-            clearDisplacement(for: key)
-        }
-        
+        frontOverride.prune(keeping: existingSlotKeys)
+        dragLayouts = dragLayouts.filter { currentKeys.contains($0.key) }
+        glidingKeys.formIntersection(currentKeys)
         
         for key in indicatorWindows.keys {
             if !currentKeys.contains(key) {
@@ -608,7 +688,7 @@ class FloatingGroupIndicatorManager {
             
             let size = indicatorSize
             let indicatorPosition = appState.groupIndicatorPosition
-            let indicatorTransparency = appState.groupIndicatorTransparency
+            let indicatorGlass = appState.groupIndicatorGlass
             let collapsed = isCollapsed(key: indicatorKey)
 
             // Use primary screen height for CG to AppKit coordinate conversion
@@ -630,14 +710,13 @@ class FloatingGroupIndicatorManager {
                 width: slot.frame.width,
                 height: slot.frame.height
             )
-            homeFrames[indicatorKey] = indicatorFrame
-            
-            // A dragged-aside indicator stays where the user put it until it returns home
-            var targetFrame = indicatorFrame
-            if let displacedOrigin = displacedOrigins[indicatorKey] {
-                targetFrame.origin.x = min(max(displacedOrigin.x, slotAppKitFrame.minX), max(slotAppKitFrame.minX, slotAppKitFrame.maxX - targetFrame.width))
-                targetFrame.origin.y = min(max(displacedOrigin.y, slotAppKitFrame.minY), max(slotAppKitFrame.minY, slotAppKitFrame.maxY - targetFrame.height))
-            }
+            dragLayouts[indicatorKey] = DragLayout(
+                slotCG: slot.frame,
+                slotAppKit: slotAppKitFrame,
+                windowCount: visibleWindowCount,
+                primaryScreenHeight: primaryScreenHeight
+            )
+            let targetFrame = indicatorFrame
             
             // visibleWindows is in z-order (front to back), so the first one is the active window
             let stableWindows: [WindowInfo]
@@ -649,7 +728,12 @@ class FloatingGroupIndicatorManager {
                 stableWindows = iconOrder.update(key: indicatorKey, assigned: slot.windows, visible: visibleWindows)
             }
             orderedWindows[indicatorKey] = stableWindows
-            let activeWindowID = visibleWindows.first?.windowID
+            let activeWindowID = frontOverride.resolve(
+                key: indicatorKey,
+                serverFront: visibleWindows.first?.windowID,
+                members: Set(visibleWindows.map(\.windowID)),
+                now: ProcessInfo.processInfo.systemUptime
+            )
             let notRespondingFlags = stableWindows.map { !AppResponsiveness.isResponding($0.ownerPID) }
             
             let cacheEntry = SlotCacheEntry(
@@ -658,7 +742,7 @@ class FloatingGroupIndicatorManager {
                 frame: slot.frame,
                 size: size,
                 position: indicatorPosition,
-                transparency: indicatorTransparency,
+                glass: indicatorGlass,
                 isCollapsed: collapsed,
                 notRespondingWindowIDs: zip(stableWindows, notRespondingFlags).compactMap { $1 ? $0.windowID : nil }
             )
@@ -676,7 +760,7 @@ class FloatingGroupIndicatorManager {
                 configureDrag(for: existingWindow, key: indicatorKey, slotFrame: slotAppKitFrame)
                 // Update position - use display: false to avoid triggering SwiftUI update conflicts
                 // The window will redraw on the next display cycle automatically
-                if !existingWindow.isBeingDragged {
+                if !existingWindow.isBeingDragged && !glidingKeys.contains(indicatorKey) {
                     CATransaction.begin()
                     CATransaction.setDisableActions(true)
                     existingWindow.setFrame(targetFrame, display: false)
@@ -745,24 +829,25 @@ class FloatingGroupIndicatorManager {
             self?.stepActiveWindow(by: offset, key: key, slotIndex: slotIndex, screenID: screenID)
         }
 
+        let glass = appState.groupIndicatorGlass
         if let model = indicatorModels[key],
-           let hostingView = window.contentView as? ScrollWheelHostingView<GroupIndicatorBadge> {
+           let surface = window.contentView as? StackBarGlassView,
+           let hostingView = surface.content as? ScrollWheelHostingView<GroupIndicatorBadge> {
             let geometryChanged = model.items.count != items.count
                 || model.size != indicatorSize
                 || model.position != appState.groupIndicatorPosition
-                || model.transparency != appState.groupIndicatorTransparency
                 || model.isCollapsed != isCollapsed(key: key)
             model.update(
                 items: items,
                 activeWindowID: resolvedActiveID,
                 size: indicatorSize,
                 position: appState.groupIndicatorPosition,
-                transparency: appState.groupIndicatorTransparency,
                 isCollapsed: isCollapsed(key: key),
                 isScrollEnabled: appState.enableScrollToSwitch,
                 onSelect: onSelect,
                 onStep: onStep
             )
+            surface.look = glass
             hostingView.isScrollEnabled = appState.enableScrollToSwitch
             hostingView.onScrollUp = { [weak model] in model?.onStep(-1) }
             hostingView.onScrollDown = { [weak model] in model?.onStep(1) }
@@ -777,7 +862,6 @@ class FloatingGroupIndicatorManager {
             activeWindowID: resolvedActiveID,
             size: indicatorSize,
             position: appState.groupIndicatorPosition,
-            transparency: appState.groupIndicatorTransparency,
             isCollapsed: isCollapsed(key: key),
             isScrollEnabled: appState.enableScrollToSwitch,
             onSelect: onSelect,
@@ -788,7 +872,7 @@ class FloatingGroupIndicatorManager {
         hostingView.isScrollEnabled = appState.enableScrollToSwitch
         hostingView.onScrollUp = { [weak model] in model?.onStep(-1) }
         hostingView.onScrollDown = { [weak model] in model?.onStep(1) }
-        window.contentView = hostingView
+        window.contentView = StackBarGlassView(content: hostingView, look: glass)
         window.invalidateShadow()
     }
     
@@ -797,8 +881,8 @@ class FloatingGroupIndicatorManager {
         guard let windows = orderedWindows[key], windows.count > 1 else { return }
         
         let currentID: CGWindowID?
-        if let pending = pendingActive[key], Date().timeIntervalSince(pending.date) < pendingActiveLifetime {
-            currentID = pending.windowID
+        if let pending = frontOverride.current(key: key, now: ProcessInfo.processInfo.systemUptime) {
+            currentID = pending
         } else {
             let ids = Set(windows.map { $0.windowID })
             currentID = getAllWindowsInZOrder().first(where: { ids.contains($0.windowID) })?.windowID
@@ -836,7 +920,7 @@ class FloatingGroupIndicatorManager {
         }
         
         activateAppIfStillBehind(window)
-        pendingActive[key] = (windowID, Date())
+        markFront(windowID, key: key)
         NotificationCenter.default.post(name: .raptoTourDidCycleGroup, object: nil)
         updateIndicators()
         // The window server may report the new z-order with a delay
@@ -878,50 +962,100 @@ class FloatingGroupIndicatorManager {
         }
     }
 
-    // MARK: - Dragging aside
-    
-    /// Option+Tab and Option+Shift+Tab: with Auto-hide on, open the bars so the new front window shows,
-    /// and let them close again a moment after the last press.
-    func revealForCycle() {
-        guard appState?.groupIndicatorAutoHide == true else { return }
-        let now = ProcessInfo.processInfo.systemUptime
-        for key in indicatorWindows.keys {
-            var state = autoHideStates[key] ?? GroupIndicatorAutoHide()
-            state.reveal(now: now)
-            autoHideStates[key] = state
+    // MARK: - Cycling
+
+    /// Option+Tab and Option+Shift+Tab: the window `windowID` is about to be raised. Marks its icon at
+    /// once, without waiting for the window server to report the new order, and with Auto-hide on opens
+    /// the bars so the new front window shows (they close again a moment after the last press).
+    func noteCycled(to windowID: CGWindowID) {
+        let began = CACurrentMediaTime()
+        for (key, windows) in orderedWindows where windows.contains(where: { $0.windowID == windowID }) {
+            markFront(windowID, key: key)
         }
-        updateIndicators()
+        var opened = false
+        if appState?.groupIndicatorAutoHide == true {
+            let now = ProcessInfo.processInfo.systemUptime
+            for key in indicatorWindows.keys {
+                var state = autoHideStates[key] ?? GroupIndicatorAutoHide()
+                if state.phase == .collapsed { opened = true }
+                state.reveal(now: now)
+                autoHideStates[key] = state
+            }
+        }
+        // Opens a collapsed bar and schedules its close after the hold
+        if appState?.groupIndicatorAutoHide == true { pointerMoved() }
+        StackBarTiming.log("marker updated", since: began, extra: opened ? "opened a collapsed bar" : "")
     }
+
+    /// Test seam: a bar without a window, to check that a cycle press moves the marker without a poll.
+    func installBarForTesting(key: String, windows: [WindowInfo], model: GroupIndicatorModel) {
+        orderedWindows[key] = windows
+        indicatorModels[key] = model
+    }
+
+    /// Marks the icon of `windowID` as the front one in the bar `key` right away.
+    private func markFront(_ windowID: CGWindowID, key: IndicatorKey) {
+        frontOverride.note(
+            windowID,
+            replacing: indicatorModels[key]?.activeWindowID,
+            key: key,
+            now: ProcessInfo.processInfo.systemUptime
+        )
+        indicatorModels[key]?.activeWindowID = windowID
+        if let cached = lastSlotState[key] {
+            lastSlotState[key] = cached.with(activeWindowID: windowID)
+        }
+    }
+
+    // MARK: - Auto-hide
 
     private func isCollapsed(key: IndicatorKey) -> Bool {
         guard appState?.groupIndicatorAutoHide == true else { return false }
         return (autoHideStates[key]?.phase ?? .collapsed) == .collapsed
     }
 
-    /// Runs while auto-hide is on and a bar exists: watches the pointer, since a non-activating
-    /// panel gets no reliable hover events while it is tiny.
-    private func syncAutoHideTimer() {
+    /// Runs while auto-hide is on and a bar exists. A non-activating panel gets no reliable hover events
+    /// while it is tiny, so pointer moves come from event monitors: the global one for the pointer over
+    /// other apps, the local one for the pointer over this app's own windows (the bar itself).
+    private func syncAutoHideMonitoring() {
         let needed = appState?.groupIndicatorAutoHide == true && !indicatorWindows.isEmpty
         if needed {
-            guard autoHideTimer == nil else { return }
-            autoHideTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.tickAutoHide() }
+            guard pointerMonitors.isEmpty else { return }
+            let events: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
+            if let global = NSEvent.addGlobalMonitorForEvents(matching: events, handler: { [weak self] _ in
+                MainActor.assumeIsolated { self?.pointerMoved() }
+            }) {
+                pointerMonitors.append(global)
             }
+            if let local = NSEvent.addLocalMonitorForEvents(matching: events, handler: { [weak self] event in
+                MainActor.assumeIsolated { self?.pointerMoved() }
+                return event
+            }) {
+                pointerMonitors.append(local)
+            }
+            // The pointer may already be on a bar
+            pointerMoved()
         } else {
-            autoHideTimer?.invalidate()
-            autoHideTimer = nil
+            pointerMonitors.forEach { NSEvent.removeMonitor($0) }
+            pointerMonitors.removeAll()
+            autoHideDeadline?.invalidate()
+            autoHideDeadline = nil
             autoHideStates.removeAll()
         }
     }
 
-    private func tickAutoHide() {
+    /// The pointer moved, or a delay ran out: update every bar's state, show the change at once and
+    /// schedule the next look for the soonest delay still running.
+    private func pointerMoved() {
         guard appState?.groupIndicatorAutoHide == true else {
-            syncAutoHideTimer()
+            syncAutoHideMonitoring()
             return
         }
+        let began = CACurrentMediaTime()
         let mouse = NSEvent.mouseLocation
         let now = ProcessInfo.processInfo.systemUptime
         var changed = false
+        var wait: TimeInterval?
         for (key, window) in indicatorWindows where window.isVisible {
             var state = autoHideStates[key] ?? GroupIndicatorAutoHide()
             let before = state.phase
@@ -930,72 +1064,149 @@ class FloatingGroupIndicatorManager {
             state.update(pointerInside: inside, now: now)
             autoHideStates[key] = state
             if state.phase != before { changed = true }
+            if let next = state.nextCheck(now: now) { wait = min(wait ?? next, next) }
         }
-        if changed { updateIndicators() }
+        if changed {
+            applyCollapsedStates()
+            StackBarTiming.log("auto-hide: bar changed", since: began)
+        }
+        autoHideDeadline?.invalidate()
+        autoHideDeadline = nil
+        if let wait {
+            autoHideDeadline = Timer.scheduledTimer(withTimeInterval: max(wait, 0.001), repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated { self?.pointerMoved() }
+            }
+        }
     }
+
+    /// Shows each bar open or collapsed as its auto-hide state says, without a window poll: the bar grows
+    /// or shrinks toward its pinned corner or edge while the icons fade, in a fraction of a second.
+    private func applyCollapsedStates() {
+        let animated = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        for (key, window) in indicatorWindows {
+            guard let layout = dragLayouts[key], let model = indicatorModels[key], let appState,
+                  !window.isBeingDragged, !glidingKeys.contains(key) else { continue }
+            let collapsed = isCollapsed(key: key)
+            guard model.isCollapsed != collapsed else { continue }
+            let target = GroupIndicatorGeometry.frame(
+                forSlotCG: layout.slotCG,
+                primaryScreenHeight: layout.primaryScreenHeight,
+                windowCount: layout.windowCount,
+                size: indicatorSize,
+                position: appState.groupIndicatorPosition,
+                collapsed: collapsed
+            )
+            model.isCollapsed = collapsed
+            if let cached = lastSlotState[key] {
+                lastSlotState[key] = cached.with(isCollapsed: collapsed)
+            }
+            glide(window, key: key, to: target, duration: animated ? collapseAnimationDuration : 0)
+        }
+    }
+
+    /// Moves a bar's window to `frame`, animated. The poll leaves the frame alone until it arrives.
+    private func glide(_ window: FloatingGroupIndicatorWindow, key: IndicatorKey, to frame: NSRect, duration: TimeInterval) {
+        guard duration > 0, window.isVisible else {
+            glidingKeys.remove(key)
+            window.setFrame(frame, display: true)
+            window.invalidateShadow()
+            return
+        }
+        glidingKeys.insert(key)
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = duration
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            window.animator().setFrame(frame, display: true)
+        }, completionHandler: { [weak self, weak window] in
+            MainActor.assumeIsolated {
+                self?.glidingKeys.remove(key)
+                window?.invalidateShadow()
+            }
+        })
+    }
+
+    // MARK: - Dragging to a drop zone
 
     private func configureDrag(for window: FloatingGroupIndicatorWindow, key: IndicatorKey, slotFrame: NSRect) {
         window.dragBounds = slotFrame
-        window.onDragEnded = { [weak self] origin in
-            guard let self = self else { return }
-            debugLog("FloatingIndicator", "Indicator \(key) dragged aside to \(origin)")
-            self.displacedOrigins[key] = origin
-            self.cursorAwaySince[key] = nil
-            self.startReturnTimerIfNeeded()
+        window.onDragBegan = { [weak self] in self?.beginDrag(key: key) }
+        window.onDragMoved = { [weak self] pointer in self?.moveDrag(to: pointer) }
+        window.onDragEnded = { [weak self] end in self?.endDrag(key: key, end) }
+        window.onDragAborted = { [weak self] in self?.hideDropZones() }
+    }
+
+    /// Shows the eight places the bar can land, in the size and orientation it has at each.
+    private func beginDrag(key: IndicatorKey) {
+        guard let layout = dragLayouts[key], let window = indicatorWindows[key] else { return }
+        dragZones = GroupIndicatorDropZones.zones(
+            forSlotCG: layout.slotCG,
+            primaryScreenHeight: layout.primaryScreenHeight,
+            windowCount: layout.windowCount,
+            size: indicatorSize
+        )
+        let zonesWindow = dropZonesWindow ?? StackBarDropZonesWindow()
+        dropZonesWindow = zonesWindow
+        zonesWindow.show(over: layout.slotAppKit, zones: dragZones)
+        zonesWindow.model.highlighted = GroupIndicatorDropZones.nearest(to: NSEvent.mouseLocation, in: dragZones)
+        // The bar stays above the zones it is being dragged over
+        window.orderFront(nil)
+    }
+
+    private func moveDrag(to pointer: NSPoint) {
+        dropZonesWindow?.model.highlighted = GroupIndicatorDropZones.nearest(to: pointer, in: dragZones)
+    }
+
+    private func hideDropZones() {
+        dropZonesWindow?.orderOut(nil)
+        dragZones = []
+    }
+
+    private func endDrag(key: IndicatorKey, _ end: FloatingGroupIndicatorWindow.DragEnd) {
+        let zones = dragZones
+        hideDropZones()
+        guard let appState, let window = indicatorWindows[key], let layout = dragLayouts[key] else { return }
+        switch end {
+        case .dropped(let pointer):
+            let position = GroupIndicatorDropZones.nearest(to: pointer, in: zones) ?? appState.groupIndicatorPosition
+            debugLog("FloatingIndicator", "Indicator \(key) dropped on \(position.rawValue)")
+            snap(window, key: key, layout: layout, to: position)
+        case .cancelled:
+            debugLog("FloatingIndicator", "Indicator \(key) drag cancelled")
+            snap(window, key: key, layout: layout, to: appState.groupIndicatorPosition)
         }
     }
-    
-    private func startReturnTimerIfNeeded() {
-        guard returnTimer == nil else { return }
-        returnTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.checkDisplacedIndicators()
-            }
-        }
+
+    /// Glides the bar into the zone for `position` and saves it as the Position setting. The bar takes the
+    /// zone's shape where it was dropped, then moves in, so a change of orientation does not stretch it.
+    private func snap(_ window: FloatingGroupIndicatorWindow, key: IndicatorKey, layout: DragLayout, to position: GroupIndicatorPosition) {
+        guard let appState else { return }
+        let target = GroupIndicatorGeometry.frame(
+            forSlotCG: layout.slotCG,
+            primaryScreenHeight: layout.primaryScreenHeight,
+            windowCount: layout.windowCount,
+            size: indicatorSize,
+            position: position,
+            collapsed: isCollapsed(key: key)
+        )
+        var start = NSRect(
+            x: window.frame.midX - target.width / 2,
+            y: window.frame.midY - target.height / 2,
+            width: target.width,
+            height: target.height
+        )
+        start.origin.x = min(max(start.minX, layout.slotAppKit.minX), max(layout.slotAppKit.minX, layout.slotAppKit.maxX - start.width))
+        start.origin.y = min(max(start.minY, layout.slotAppKit.minY), max(layout.slotAppKit.minY, layout.slotAppKit.maxY - start.height))
+
+        glidingKeys.insert(key)
+        indicatorModels[key]?.position = position
+        window.setFrame(start, display: true)
+        window.invalidateShadow()
+        // Saves the choice: the same setting as the Position popup in Settings
+        appState.groupIndicatorPosition = position
+
+        glide(window, key: key, to: target, duration: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : snapDuration)
     }
-    
-    /// Send a dragged-aside indicator home once the cursor has stayed away from its home area for a while
-    private func checkDisplacedIndicators() {
-        if appState?.isPaused == true {
-            hideAll()
-            return
-        }
-        let mouse = NSEvent.mouseLocation
-        let now = Date()
-        
-        for key in Array(displacedOrigins.keys) {
-            guard let window = indicatorWindows[key], let home = homeFrames[key] else {
-                clearDisplacement(for: key)
-                continue
-            }
-            let cursorNearby = window.isBeingDragged
-                || window.frame.contains(mouse)
-                || home.insetBy(dx: -homeAreaMargin, dy: -homeAreaMargin).contains(mouse)
-            if cursorNearby {
-                cursorAwaySince[key] = nil
-                continue
-            }
-            guard let awaySince = cursorAwaySince[key] else {
-                cursorAwaySince[key] = now
-                continue
-            }
-            if now.timeIntervalSince(awaySince) >= returnDelay {
-                debugLog("FloatingIndicator", "Indicator \(key) returning home")
-                clearDisplacement(for: key)
-                window.setFrame(home, display: true, animate: true)
-            }
-        }
-    }
-    
-    private func clearDisplacement(for key: IndicatorKey) {
-        displacedOrigins.removeValue(forKey: key)
-        cursorAwaySince.removeValue(forKey: key)
-        if displacedOrigins.isEmpty {
-            returnTimer?.invalidate()
-            returnTimer = nil
-        }
-    }
-    
+
     /// By process, not bundle ID: web apps share their runtime's bundle ID but each has its own icon.
     private func getAppIcon(for window: WindowInfo) -> NSImage? {
         AppIdentity.shared.icon(pid: window.ownerPID)
@@ -1008,10 +1219,10 @@ class FloatingGroupIndicatorManager {
         indicatorWindows.removeAll()
         indicatorModels.removeAll()
         lastSlotState.removeAll()
-        for key in Array(displacedOrigins.keys) {
-            clearDisplacement(for: key)
-        }
-        syncAutoHideTimer()
+        dragLayouts.removeAll()
+        glidingKeys.removeAll()
+        hideDropZones()
+        syncAutoHideMonitoring()
     }
     
     /// Force refresh all indicators by clearing cache
@@ -1100,8 +1311,6 @@ final class GroupIndicatorModel: ObservableObject {
     @Published var activeWindowID: CGWindowID?
     @Published var size: GroupIndicatorSize
     @Published var position: GroupIndicatorPosition
-    /// 0 is a solid tint behind the icons, 1 is clear glass.
-    @Published var transparency: Double
     /// Auto-hide: only the thin pill with one dot per window shows.
     @Published var isCollapsed: Bool
     @Published var isScrollEnabled: Bool
@@ -1114,7 +1323,6 @@ final class GroupIndicatorModel: ObservableObject {
         activeWindowID: CGWindowID?,
         size: GroupIndicatorSize,
         position: GroupIndicatorPosition,
-        transparency: Double,
         isCollapsed: Bool = false,
         isScrollEnabled: Bool,
         onSelect: @escaping (Int) -> Void,
@@ -1124,7 +1332,6 @@ final class GroupIndicatorModel: ObservableObject {
         self.activeWindowID = activeWindowID
         self.size = size
         self.position = position
-        self.transparency = transparency
         self.isCollapsed = isCollapsed
         self.isScrollEnabled = isScrollEnabled
         self.onSelect = onSelect
@@ -1136,7 +1343,6 @@ final class GroupIndicatorModel: ObservableObject {
         activeWindowID: CGWindowID?,
         size: GroupIndicatorSize,
         position: GroupIndicatorPosition,
-        transparency: Double,
         isCollapsed: Bool = false,
         isScrollEnabled: Bool,
         onSelect: @escaping (Int) -> Void,
@@ -1146,7 +1352,6 @@ final class GroupIndicatorModel: ObservableObject {
         self.activeWindowID = activeWindowID
         self.size = size
         self.position = position
-        self.transparency = transparency
         self.isCollapsed = isCollapsed
         self.isScrollEnabled = isScrollEnabled
         self.onSelect = onSelect
@@ -1154,34 +1359,10 @@ final class GroupIndicatorModel: ObservableObject {
     }
 }
 
-/// The capsule behind the icons: Liquid Glass with a tint whose strength follows the Transparency
-/// setting. Reduce Transparency gets a plain material, and the Neumorphism theme keeps its own surface.
-private struct StackBarSurface: ViewModifier {
-    let transparency: Double
-    let isNeumorphic: Bool
-    let isDark: Bool
-    let reduceTransparency: Bool
-
-    func body(content: Content) -> some View {
-        if isNeumorphic {
-            content.raptoGlass(in: Capsule(), interactive: true, reduceTransparency: reduceTransparency)
-        } else if reduceTransparency {
-            content
-                .background(Capsule().fill(.regularMaterial))
-                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.18), lineWidth: 1))
-        } else {
-            let tint = (isDark ? Color.black : Color.white)
-                .opacity(GroupIndicatorLook.tintOpacity(transparency: transparency))
-            content.glassEffect(.clear.tint(tint).interactive(), in: Capsule())
-        }
-    }
-}
-
 struct GroupIndicatorBadge: View {
     @ObservedObject var model: GroupIndicatorModel
 
     @ObservedObject private var themeManager = ThemeManager.shared
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     @Namespace private var activeNamespace
@@ -1204,27 +1385,25 @@ struct GroupIndicatorBadge: View {
         Group {
             if model.isCollapsed {
                 miniDots
+                    .transition(.opacity)
             } else if model.orientation == .vertical {
                 VStack(spacing: model.size.iconSpacing) {
                     itemButtons
                 }
+                .transition(.opacity)
             } else {
                 HStack(spacing: model.size.iconSpacing) {
                     itemButtons
                 }
+                .transition(.opacity)
             }
         }
         .padding(model.isCollapsed ? 3 : model.size.outerPadding)
-        .modifier(StackBarSurface(
-            transparency: model.transparency,
-            isNeumorphic: isNeumorphic,
-            isDark: isDark,
-            reduceTransparency: reduceTransparency
-        ))
         .animation(
             reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.80),
             value: model.activeWindowID
         )
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: model.isCollapsed)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: hoveredID)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: isBarHovered)
         .onHover { hovering in
@@ -1397,7 +1576,6 @@ struct GroupIndicatorBadge_Previews: PreviewProvider {
                 activeWindowID: 2,
                 size: .medium,
                 position: .topRight,
-                transparency: GroupIndicatorLook.defaultTransparency,
                 isScrollEnabled: true,
                 onSelect: { _ in },
                 onStep: { _ in }
@@ -1407,7 +1585,6 @@ struct GroupIndicatorBadge_Previews: PreviewProvider {
                 activeWindowID: 1,
                 size: .medium,
                 position: .right,
-                transparency: GroupIndicatorLook.defaultTransparency,
                 isScrollEnabled: true,
                 onSelect: { _ in },
                 onStep: { _ in }

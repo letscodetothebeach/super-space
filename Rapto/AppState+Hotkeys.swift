@@ -109,7 +109,6 @@ extension AppState {
             if let forward = resolved.bindings[.cycleGroupForward] {
                 keys.append((forward.keyCode, forward.modifiers, { [weak self] in
                     Task { @MainActor in
-                        self?.groupIndicatorManager?.revealForCycle()
                         self?.cycleActiveWindowGroup(direction: .forward)
                     }
                 }))
@@ -117,7 +116,6 @@ extension AppState {
             if let backward = resolved.bindings[.cycleGroupBackward] {
                 keys.append((backward.keyCode, backward.modifiers, { [weak self] in
                     Task { @MainActor in
-                        self?.groupIndicatorManager?.revealForCycle()
                         self?.cycleActiveWindowGroup(direction: .backward)
                     }
                 }))
@@ -251,7 +249,9 @@ extension AppState {
         guard isGroupingEnabled else {
             return .failed("Window grouping is turned off in Settings.")
         }
+        let pressedAt = CACurrentMediaTime()
         let windows = activeWindowsProvider?() ?? windowManager.enumerateWindows()
+        StackBarTiming.log("cycle: windows listed", since: pressedAt, extra: "\(windows.count) windows")
         guard let focusedWindow = resolveFocusedWindowForAction(in: windows) else {
             logger.warning("Cannot cycle - no window found for frontmost app")
             return .failed("No active window found to cycle.")
@@ -312,10 +312,14 @@ extension AppState {
 
         pendingSlotCycles[cycleKey] = (fromWindowID: focusedWindow.windowID, toWindowID: newActiveWindow.windowID, date: now)
 
+        // The bar marks the new window now, before the raise: the window server reports the new order
+        // only after it, and the raise below can wait on the other app.
+        groupIndicatorManager?.noteCycled(to: newActiveWindow.windowID)
+        StackBarTiming.log("cycle: marker set", since: pressedAt)
+
         let updatedScreenState = layoutManager.state(forScreenID: screenID)
-        let windowToRaise = activeWindowsProvider == nil
-            ? (windowManager.refreshWindowInfo(for: newActiveWindow.windowID) ?? newActiveWindow)
-            : newActiveWindow
+        // Position and size from the list read a moment ago, not from a second pass over every window
+        let windowToRaise = windows.first { $0.windowID == newActiveWindow.windowID } ?? newActiveWindow
 
         // Check if there are OTHER windows in the slot from the SAME app.
         // If so, raiseWindowByZOrder matches by _AXUIElementGetWindow / _AXWindowID or z-order
@@ -327,15 +331,12 @@ extension AppState {
         debugLog("AppState", " Raising window \(windowToRaise.windowID) (\(windowToRaise.ownerName)), direction=\(direction), hasSameAppSiblings=\(hasSameAppSiblings)")
         
         let raised = raiseWindowForAction(windowToRaise, useZOrder: hasSameAppSiblings)
-        groupIndicatorManager?.updateIndicators()
+        StackBarTiming.log("cycle: window raised", since: pressedAt)
+        // One poll after the last press, not one per press: the marker is already right, and the
+        // window server reports the new order a moment after the raise.
+        debounceIndicatorUpdate()
         guard raised else {
             return .failed("Could not raise \(windowToRaise.ownerName).")
-        }
-        // MARK: - Workaround: delayed window order within one app
-        // Cause: WindowServer can still report the old order after a raise.
-        // Context: The app stays active, so no activation will refresh the highlight.
-        if focusedWindow.ownerPID == windowToRaise.ownerPID {
-            debounceIndicatorUpdate()
         }
         return .performed("Switched to \(windowToRaise.ownerName)")
     }
@@ -371,13 +372,9 @@ extension AppState {
         
         let hasSameAppSiblings = members.contains { $0.windowID != next.windowID && $0.ownerPID == next.ownerPID }
         debugLog("AppState", " Cycling snap group \(group.key) (\(direction)): raising \(next.windowID) (\(next.ownerName)), hasSameAppSiblings=\(hasSameAppSiblings)")
+        groupIndicatorManager?.noteCycled(to: next.windowID)
         let raised = raiseWindowForAction(next, useZOrder: hasSameAppSiblings)
-        groupIndicatorManager?.updateIndicators()
-        let capturedPauseGen = pauseGeneration
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
-            guard let self, !self.isPaused, self.pauseGeneration == capturedPauseGen else { return }
-            self.groupIndicatorManager?.updateIndicators()
-        }
+        debounceIndicatorUpdate()
         guard raised else {
             return .failed("Could not raise \(next.ownerName).")
         }

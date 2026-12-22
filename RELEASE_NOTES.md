@@ -3,11 +3,15 @@
 ## Version 6.13
 
 ### New
-- Settings has a Stack Bar section: turn the icon bar of a stacked window on or off, pin it to the corners or the middle of any of the four edges, pick its size, make its glass more or less transparent, and let it shrink to a thin bar that opens when you rest the pointer on it or press Option+Tab. A live preview shows your choices.
+- Settings has a Stack Bar section: turn the icon bar of a stacked window on or off, pin it to the corners or the middle of any of the four edges, pick its size and its Liquid Glass look, and let it shrink to a thin bar that opens the moment you point at it or press Option+Tab. A live preview shows your choices.
 - You can now check how windows are arranged across your displays with a single command in Terminal.
 - You can now choose a display and desktop for mode and layout changes in Terminal. If you switch desktops first, Rapto skips the change.
 
 ### Improvements
+- The Stack Bar now uses real Liquid Glass, like Super Tab, with a Glass choice in Settings: Clear (the default), Clear + frost or Frosted. It replaces the Transparency slider.
+- Drag the Stack Bar and eight spots light up on the window: the four corners and the middle of each edge. Let go and the bar glides to the nearest one and stays there. Escape cancels.
+- The Stack Bar's front icon now changes the instant you press Option+Tab or Option+Shift+Tab, not a moment after the window switches.
+- With Auto-hide on, the thin bar opens almost at once when the pointer reaches it and closes a moment after the pointer leaves, with a short slide, like the Dock.
 - Dragging a window onto another slot in Tile or Full now adds it to the front of that slot's stack instead of swapping. The slot it left keeps its other windows, or takes one from the largest stack if it would be empty. The keyboard swap still swaps.
 
 ### Fixes: Layouts and overlay
