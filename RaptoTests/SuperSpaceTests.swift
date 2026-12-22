@@ -367,3 +367,228 @@ struct SuperSpaceAppListsTests {
         #expect(!lists.isEmpty)
     }
 }
+
+@Suite("Stack Bar")
+struct StackBarTests {
+    private let slot = CGRect(x: 100, y: 40, width: 800, height: 600)
+    private let screenHeight: CGFloat = 1080
+    private let margin = GroupIndicatorGeometry.slotMargin
+
+    private func frame(_ position: GroupIndicatorPosition, count: Int = 3, size: GroupIndicatorSize = .medium, in slot: CGRect? = nil) -> CGRect {
+        GroupIndicatorGeometry.frame(
+            forSlotCG: slot ?? self.slot,
+            primaryScreenHeight: screenHeight,
+            windowCount: count,
+            size: size,
+            position: position
+        )
+    }
+
+    /// The frame in CG coordinates (top-left origin), to compare with the slot directly.
+    private func cgFrame(_ position: GroupIndicatorPosition, count: Int = 3, size: GroupIndicatorSize = .medium, in slot: CGRect? = nil) -> CGRect {
+        let appKit = frame(position, count: count, size: size, in: slot)
+        return CGRect(x: appKit.minX, y: screenHeight - appKit.maxY, width: appKit.width, height: appKit.height)
+    }
+
+    @Test("All eight positions sit inside the window frame, inset by the margin")
+    func eightPositions() {
+        let horizontal = GroupIndicatorGeometry.badgeSize(windowCount: 3, size: .medium, orientation: .horizontal)
+        let vertical = GroupIndicatorGeometry.badgeSize(windowCount: 3, size: .medium, orientation: .vertical)
+
+        let topLeft = cgFrame(.topLeft)
+        #expect(topLeft.size == horizontal)
+        #expect(topLeft.minX == slot.minX + margin && topLeft.minY == slot.minY + margin)
+
+        let top = cgFrame(.top)
+        #expect(top.size == horizontal)
+        #expect(abs(top.midX - slot.midX) <= 1 && top.minY == slot.minY + margin)
+
+        let topRight = cgFrame(.topRight)
+        #expect(topRight.maxX == slot.maxX - margin && topRight.minY == slot.minY + margin)
+
+        let left = cgFrame(.left)
+        #expect(left.size == vertical)
+        #expect(left.minX == slot.minX + margin && abs(left.midY - slot.midY) <= 1)
+
+        let right = cgFrame(.right)
+        #expect(right.size == vertical)
+        #expect(right.maxX == slot.maxX - margin && abs(right.midY - slot.midY) <= 1)
+
+        let bottomLeft = cgFrame(.bottomLeft)
+        #expect(bottomLeft.minX == slot.minX + margin && bottomLeft.maxY == slot.maxY - margin)
+
+        let bottom = cgFrame(.bottom)
+        #expect(bottom.size == horizontal)
+        #expect(abs(bottom.midX - slot.midX) <= 1 && bottom.maxY == slot.maxY - margin)
+
+        let bottomRight = cgFrame(.bottomRight)
+        #expect(bottomRight.maxX == slot.maxX - margin && bottomRight.maxY == slot.maxY - margin)
+
+        for position in GroupIndicatorPosition.allCases {
+            let inner = slot.insetBy(dx: margin, dy: margin)
+            #expect(inner.contains(cgFrame(position)), "\(position) leaves the window")
+        }
+    }
+
+    @Test("Vertical positions are vertical and the others horizontal")
+    func orientationFollowsEdge() {
+        for position in GroupIndicatorPosition.allCases {
+            let expected: GroupIndicatorOrientation = (position == .left || position == .right) ? .vertical : .horizontal
+            #expect(position.orientation == expected)
+        }
+    }
+
+    @Test("A bar longer than the window edge sticks to the leading margin")
+    func tooLongForTheEdge() {
+        let short = CGRect(x: 0, y: 100, width: 600, height: 120)
+        let left = cgFrame(.left, count: 6, size: .large, in: short)
+        #expect(left.minY == short.minY + margin)
+        let narrow = CGRect(x: 0, y: 100, width: 150, height: 400)
+        let top = cgFrame(.top, count: 6, size: .large, in: narrow)
+        #expect(top.minX == narrow.minX + margin)
+    }
+
+    @Test("Old stored Left and Right still read: top corners for a horizontal bar, side edges for a vertical one")
+    func oldValuesDecode() {
+        #expect(GroupIndicatorPosition(rawValue: "Left") == .left)
+        #expect(GroupIndicatorPosition(rawValue: "Right") == .right)
+
+        #expect(GroupIndicatorPosition.migrated(position: "Left", orientation: "Horizontal") == .topLeft)
+        #expect(GroupIndicatorPosition.migrated(position: "Right", orientation: "Horizontal") == .topRight)
+        #expect(GroupIndicatorPosition.migrated(position: "Left", orientation: "Vertical") == .left)
+        #expect(GroupIndicatorPosition.migrated(position: "Right", orientation: "Vertical") == .right)
+        // Without a stored orientation (already migrated) the value is kept.
+        #expect(GroupIndicatorPosition.migrated(position: "Left", orientation: nil) == .left)
+        #expect(GroupIndicatorPosition.migrated(position: "BottomRight", orientation: "Horizontal") == .bottomRight)
+        #expect(GroupIndicatorPosition.migrated(position: "Nonsense", orientation: nil) == nil)
+    }
+
+    @Test("Every position round-trips through its stored value")
+    func rawValuesRoundTrip() {
+        let raws = GroupIndicatorPosition.allCases.map(\.rawValue)
+        #expect(Set(raws).count == 8)
+        for position in GroupIndicatorPosition.allCases {
+            #expect(GroupIndicatorPosition(rawValue: position.rawValue) == position)
+        }
+    }
+
+    @Test("Transparency maps to the tint over the glass and is kept in range")
+    func transparencyTint() {
+        #expect(GroupIndicatorLook.tintOpacity(transparency: 1) == 0)
+        #expect(GroupIndicatorLook.tintOpacity(transparency: 0) > 0.5)
+        #expect(GroupIndicatorLook.tintOpacity(transparency: 0.25) > GroupIndicatorLook.tintOpacity(transparency: 0.75))
+        #expect(GroupIndicatorLook.clamped(-3) == 0)
+        #expect(GroupIndicatorLook.clamped(7) == 1)
+        #expect(GroupIndicatorLook.clamped(.nan) == GroupIndicatorLook.defaultTransparency)
+        #expect(GroupIndicatorLook.tintOpacity(transparency: 5) == 0)
+    }
+
+    @Test("Auto-hide: a collapsed bar opens only after the pointer rests on it")
+    func autoHideExpandsAfterDelay() {
+        var state = GroupIndicatorAutoHide()
+        #expect(state.phase == .collapsed)
+        #expect(state.update(pointerInside: false, now: 0) == .collapsed)
+        #expect(state.update(pointerInside: true, now: 1) == .collapsed)
+        #expect(state.update(pointerInside: true, now: 1 + GroupIndicatorAutoHide.expandDelay - 0.05) == .collapsed)
+        #expect(state.update(pointerInside: true, now: 1 + GroupIndicatorAutoHide.expandDelay + 0.01) == .expanded)
+    }
+
+    @Test("Auto-hide: passing over the mini bar without resting does not open it")
+    func autoHideIgnoresFlyBy() {
+        var state = GroupIndicatorAutoHide()
+        state.update(pointerInside: true, now: 10)
+        state.update(pointerInside: false, now: 10.2)
+        // Back in: the wait starts again from the new entry.
+        state.update(pointerInside: true, now: 10.3)
+        #expect(state.update(pointerInside: true, now: 10.6) == .collapsed)
+        #expect(state.update(pointerInside: true, now: 10.3 + GroupIndicatorAutoHide.expandDelay + 0.01) == .expanded)
+    }
+
+    @Test("Auto-hide: an open bar closes a while after the pointer leaves, and stays open if it comes back")
+    func autoHideCollapsesAfterDelay() {
+        var state = GroupIndicatorAutoHide()
+        state.update(pointerInside: true, now: 0)
+        #expect(state.update(pointerInside: true, now: 1) == .expanded)
+        #expect(state.update(pointerInside: false, now: 2) == .expanded)
+        #expect(state.update(pointerInside: false, now: 2 + GroupIndicatorAutoHide.collapseDelay - 0.1) == .expanded)
+        // The pointer returns in time: the countdown is cancelled.
+        #expect(state.update(pointerInside: true, now: 3.2) == .expanded)
+        #expect(state.update(pointerInside: false, now: 3.4) == .expanded)
+        #expect(state.update(pointerInside: false, now: 3.4 + GroupIndicatorAutoHide.collapseDelay + 0.01) == .collapsed)
+    }
+
+    @Test("Auto-hide: a cycling key press opens the bar and it closes after the last press")
+    func autoHideRevealForCycle() {
+        var state = GroupIndicatorAutoHide()
+        state.reveal(now: 5)
+        #expect(state.phase == .expanded)
+        #expect(state.update(pointerInside: false, now: 5.5) == .expanded)
+        // A second press restarts the countdown.
+        state.reveal(now: 6)
+        #expect(state.update(pointerInside: false, now: 6 + GroupIndicatorAutoHide.collapseDelay - 0.1) == .expanded)
+        #expect(state.update(pointerInside: false, now: 6 + GroupIndicatorAutoHide.collapseDelay + 0.01) == .collapsed)
+    }
+
+    @Test("Auto-hide delays are the specified short open and slower close")
+    func autoHideDelays() {
+        #expect((0.3...0.5).contains(GroupIndicatorAutoHide.expandDelay))
+        #expect((1.0...2.0).contains(GroupIndicatorAutoHide.collapseDelay))
+    }
+
+    @Test("The mini bar is thin, grows with the window count and stays inside the full bar at every position")
+    func miniBarGeometry() {
+        for position in GroupIndicatorPosition.allCases {
+            let full = cgFrame(position)
+            let mini = GroupIndicatorGeometry.frame(
+                forSlotCG: slot, primaryScreenHeight: screenHeight, windowCount: 3,
+                size: .medium, position: position, collapsed: true
+            )
+            let miniCG = CGRect(x: mini.minX, y: screenHeight - mini.maxY, width: mini.width, height: mini.height)
+            #expect(full.insetBy(dx: -1, dy: -1).contains(miniCG), "\(position) mini bar leaves the full bar")
+            #expect(min(mini.width, mini.height) <= 12)
+        }
+        let two = GroupIndicatorGeometry.miniBadgeSize(windowCount: 2, orientation: .horizontal)
+        let four = GroupIndicatorGeometry.miniBadgeSize(windowCount: 4, orientation: .horizontal)
+        #expect(four.width > two.width && four.height == two.height)
+        let vertical = GroupIndicatorGeometry.miniBadgeSize(windowCount: 2, orientation: .vertical)
+        #expect(vertical.width == two.height && vertical.height == two.width)
+    }
+
+    @Test("Auto-hide is a stored bool and is not in the registered defaults, so it starts off")
+    func autoHideDefaultOff() {
+        #expect(SuperSpaceDefaults.values["groupIndicatorAutoHide"] == nil)
+        #expect(SettingsBackup.settingKeys.contains("groupIndicatorAutoHide"))
+        #expect(SettingsBackup.expectedValueKind(forKey: "groupIndicatorAutoHide") == .bool)
+    }
+
+    // No AppState and no register(): both change the defaults of the whole test process,
+    // which other suites read (the shortcut preset).
+    @Test("Defaults: bar shown, top right, fairly transparent")
+    func defaults() {
+        #expect(GroupIndicatorPosition.defaultValue == .topRight)
+        #expect(GroupIndicatorLook.defaultTransparency >= 0.5)
+        #expect(GroupIndicatorLook.defaultTransparency <= 0.8)
+
+        // Registering defaults is process-wide, so the table is read instead of registered here.
+        #expect(SuperSpaceDefaults.values["groupIndicatorsHidden"] as? Bool == false)
+    }
+}
+
+@Suite("Super Space shortcut rows")
+struct SuperSpaceShortcutRowsTests {
+
+    @Test("Every action bound in the Super Space preset has a row on the Shortcuts page")
+    func everyBoundActionHasARow() {
+        let rows = Set(SuperSpaceShortcutRows.allActions)
+        let bound = Set(HotkeyPreset.superSpace.bindings.keys)
+        #expect(bound.subtracting(rows).isEmpty, "No row for: \(bound.subtracting(rows).map(\.displayName).sorted())")
+    }
+
+    @Test("No action has two rows, and every row can be bound")
+    func rowsAreUnique() {
+        let actions = SuperSpaceShortcutRows.allActions
+        #expect(Set(actions).count == actions.count)
+        // The page covers focus, swap, layouts, stack, pause and the desktops 1 to 9 plus previous and next.
+        #expect(actions.count == 4 + 4 + 2 + 2 + 1 + 2 + 9)
+    }
+}

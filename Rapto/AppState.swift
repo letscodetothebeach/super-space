@@ -692,7 +692,8 @@ class AppState: ObservableObject {
         }
     }
     
-    /// Whether group indicators are temporarily hidden (toggled via hotkey)
+    /// Whether the Stack Bar is turned off (Settings, the Toggle Group Indicators shortcut or `rapto indicators`).
+    /// Cycling the stack with the keys works either way.
     @Published var groupIndicatorsHidden: Bool = false {
         didSet {
             if startsServices {
@@ -702,7 +703,7 @@ class AppState: ObservableObject {
         }
     }
     
-    @Published var groupIndicatorPosition: GroupIndicatorPosition = .right {
+    @Published var groupIndicatorPosition: GroupIndicatorPosition = GroupIndicatorPosition.defaultValue {
         didSet {
             if startsServices {
                 UserDefaults.standard.set(groupIndicatorPosition.rawValue, forKey: "groupIndicatorPosition")
@@ -712,16 +713,31 @@ class AppState: ObservableObject {
         }
     }
 
-    @Published var groupIndicatorOrientation: GroupIndicatorOrientation = .horizontal {
+    /// The Stack Bar shrinks to a thin pill and opens while the pointer rests on it.
+    @Published var groupIndicatorAutoHide: Bool = false {
         didSet {
             if startsServices {
-                UserDefaults.standard.set(groupIndicatorOrientation.rawValue, forKey: "groupIndicatorOrientation")
+                UserDefaults.standard.set(groupIndicatorAutoHide, forKey: "groupIndicatorAutoHide")
             }
-            groupIndicatorManager?.hideAll()
             groupIndicatorManager?.updateIndicators()
         }
     }
-    
+
+    /// 0 is a nearly solid tint behind the Stack Bar's icons, 1 is clear glass.
+    @Published var groupIndicatorTransparency: Double = GroupIndicatorLook.defaultTransparency {
+        didSet {
+            let clamped = GroupIndicatorLook.clamped(groupIndicatorTransparency)
+            if clamped != groupIndicatorTransparency {
+                groupIndicatorTransparency = clamped
+                return
+            }
+            if startsServices {
+                UserDefaults.standard.set(groupIndicatorTransparency, forKey: "groupIndicatorTransparency")
+            }
+            groupIndicatorManager?.updateIndicators()
+        }
+    }
+
     // MARK: - Onboarding
     
     /// Drives the window here: a scene `onChange` doesn't fire while the menu bar icon is hidden.
@@ -1878,14 +1894,22 @@ class AppState: ObservableObject {
             groupIndicatorManager?.indicatorSize = savedSize
         }
         
+        // Older versions stored a corner or edge side plus an orientation; the position now says both.
+        let legacyOrientation = defaults.string(forKey: "groupIndicatorOrientation")
         if let savedPositionRaw = defaults.string(forKey: "groupIndicatorPosition"),
-           let savedPosition = GroupIndicatorPosition(rawValue: savedPositionRaw) {
+           let savedPosition = GroupIndicatorPosition.migrated(position: savedPositionRaw, orientation: legacyOrientation) {
             groupIndicatorPosition = savedPosition
         }
+        if legacyOrientation != nil && startsServices {
+            defaults.removeObject(forKey: "groupIndicatorOrientation")
+        }
 
-        if let savedOrientationRaw = defaults.string(forKey: "groupIndicatorOrientation"),
-           let savedOrientation = GroupIndicatorOrientation(rawValue: savedOrientationRaw) {
-            groupIndicatorOrientation = savedOrientation
+        if defaults.object(forKey: "groupIndicatorAutoHide") != nil {
+            groupIndicatorAutoHide = defaults.bool(forKey: "groupIndicatorAutoHide")
+        }
+
+        if defaults.object(forKey: "groupIndicatorTransparency") != nil {
+            groupIndicatorTransparency = defaults.double(forKey: "groupIndicatorTransparency")
         }
         
         if defaults.object(forKey: "groupIndicatorsHidden") != nil {

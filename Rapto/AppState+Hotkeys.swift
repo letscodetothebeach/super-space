@@ -108,12 +108,18 @@ extension AppState {
         if isGroupingEnabled {
             if let forward = resolved.bindings[.cycleGroupForward] {
                 keys.append((forward.keyCode, forward.modifiers, { [weak self] in
-                    Task { @MainActor in self?.cycleActiveWindowGroup(direction: .forward) }
+                    Task { @MainActor in
+                        self?.groupIndicatorManager?.revealForCycle()
+                        self?.cycleActiveWindowGroup(direction: .forward)
+                    }
                 }))
             }
             if let backward = resolved.bindings[.cycleGroupBackward] {
                 keys.append((backward.keyCode, backward.modifiers, { [weak self] in
-                    Task { @MainActor in self?.cycleActiveWindowGroup(direction: .backward) }
+                    Task { @MainActor in
+                        self?.groupIndicatorManager?.revealForCycle()
+                        self?.cycleActiveWindowGroup(direction: .backward)
+                    }
                 }))
             }
         }

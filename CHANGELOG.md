@@ -11,6 +11,8 @@ the first open-source release. Earlier releases, 2.0 to 5.76, are described on
 ## [Unreleased]
 
 ### Added
+- Add the Super Space Stack Bar settings (Layout page): show/hide via `groupIndicatorsHidden`, `GroupIndicatorPosition` with eight positions, size and a Transparency slider (`groupIndicatorTransparency`) driving the tint of a `.clear` Liquid Glass capsule, with a live preview. Auto-hide (`groupIndicatorAutoHide`, default off) collapses the bar to a dots pill via the pure `GroupIndicatorAutoHide` timing (open after 0.4 s of hover, close 1.5 s after the pointer leaves); the stack-cycling hotkeys open it for the same delay.
+- Add `SuperSpaceShortcutRows`, the data behind Super Space's Shortcuts page rows, with a test that every action bound in `HotkeyPreset.superSpace` has a row.
 - Add Super Space shortcuts: Option+Tab and Option+Shift+Tab cycle the stack of the focused slot, Option+Shift+P pauses or resumes Super Space (kept registered while paused), Option+Shift+F cycles Tile, Full and Off. `HotkeyPreset.displayString(for:)` returns any action's label.
 - Add Debug-only `rapto config apply <path>` for full or partial TOML profiles, including 12 directional shortcuts, with verified JSON backups, conflict checks and best-effort rollback on failure.
 - Add Debug-only `rapto config validate <path>` and `rapto config apply <path> --dry-run` for local TOML validation and read-only previews with local overrides and shortcut conflict checks.
@@ -21,6 +23,8 @@ the first open-source release. Earlier releases, 2.0 to 5.76, are described on
 
 ### Changed
 - Merge on drop in Auto Tiling: dragging a window onto another slot adds it to the front of that slot's stack (`WindowLayoutManager.mergeWindow`, `mergedSlots`) and refills the slot it left from the largest stack, the last on a tie (`refillEmptySlots`). `restoredTileSlots` keeps stacks in any slot. The keyboard swap is unchanged.
+- `GroupIndicatorPosition` gains top-left, top, top-right, bottom-left, bottom and bottom-right; the orientation follows the edge. A stored "Left"/"Right" with the old Horizontal orientation migrates to top-left/top-right, and `groupIndicatorOrientation` is removed after migration. `GroupIndicatorGeometry.frame` no longer takes an orientation.
+- Super Space registers `groupIndicatorsHidden` as false and `GroupIndicatorManager` reads it again, so the Toggle Group Indicators shortcut and `rapto indicators` work.
 - Show a short Super Space welcome window (Accessibility status, main keys, Done) on first launch and whenever Accessibility is missing at launch, instead of the Rapto onboarding.
 - Keep Window Flow unassigned when a shortcut edit frees its default key in an older Custom preset. Users can reassign it in Settings or reset the preset.
 
