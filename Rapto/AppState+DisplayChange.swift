@@ -45,6 +45,7 @@ extension AppState {
         displaySettling.onSettled = { [weak self] outcome in self?.displayChangeSettled(outcome) }
 
         displayReconfigurationMonitor.onChange = { [weak self] isBegin in
+            self?.displayEventSinceReconcile = true
             self?.displaySettling.begin(reason: isBegin ? "display reconfiguration (begin)" : "display reconfiguration")
         }
         displayReconfigurationMonitor.start()
@@ -125,7 +126,9 @@ extension AppState {
     private func reconcileAfterDisplayChange(_ outcome: DisplaySettleTracker.Outcome) {
         pendingDisplayReconcile = false
         let displays = currentDisplays()
-        let displaysChanged = !lastReconciledDisplays.isEmpty && lastReconciledDisplays != displays
+        // A display that blinked ends with the same arrangement, but macOS may have moved windows meanwhile
+        let displaysChanged = displayEventSinceReconcile || lastReconciledDisplays != displays
+        displayEventSinceReconcile = false
         rescueLedger.displayChanged()
         let sizes = displays.map { "\(Int($0.frame.width))x\(Int($0.frame.height))" }.joined(separator: ",")
         logger.notice("""
@@ -157,6 +160,8 @@ extension AppState {
                 tiled += 1
             }
         }
+        // Requests that came during the phase (a desktop switch's saved layout) now, not at the next timer tick
+        autoTilingService?.runPendingRedistributions()
         lastReconciledDisplays = displays
         // The way back of a window sent to another display by shortcut is only good while both displays are there
         let connected = Set(displays.map(\.id))
@@ -207,7 +212,8 @@ extension AppState {
 
     /// Called every second while nothing is changing, and once when a phase starts before windows move.
     func recordSettledPlacements(force: Bool = false) {
-        guard force || (!displaySettling.isSettling && !pendingDisplayReconcile),
+        // Until a missed change is reconciled, windows are where macOS left them, not where they belong
+        guard !pendingDisplayReconcile, force || !displaySettling.isSettling,
               UserSession.isActive, !UserSession.isScreenLocked, screenManager.screenCount > 0 else { return }
         let displays = currentDisplays()
         placementMemory.record(displays: displays, placements: capturePlacements(displays: displays, windows: windowManager.enumerateWindows()))
@@ -287,7 +293,7 @@ extension AppState {
         let bundles = plan.moves.compactMap(\.bundleID).joined(separator: ",")
         logger.notice("""
             Rescue (\(reason, privacy: .public)): windows=\(ids, privacy: .public) bundles=\(bundles, privacy: .public) \
-            placed=\(outcome.placed, privacy: .public) retrying=\(outcome.failed, privacy: .public)
+            placed=\(outcome.placed, privacy: .public) unplaced=\(outcome.failed, privacy: .public)
             """)
         return summary
     }
@@ -326,9 +332,10 @@ extension AppState {
                 guard let self, self.displayChangeGeneration == generation, !self.isDisplayChangeInProgress, !self.isPaused else { return }
                 let fresh = Dictionary(self.windowManager.enumerateWindows(includeIgnored: true).map { ($0.windowID, $0) }, uniquingKeysWith: { first, _ in first })
                 let again = self.performRescue(retry, windows: fresh, attempt: attempt + 1, generation: generation)
+                // The reconcile pass tiled without these windows in place
+                if again.placed > 0 { self.autoTilingService?.redistributeNow() }
                 logger.notice("Rescue retry \(attempt + 1, privacy: .public): placed=\(again.placed, privacy: .public) failed=\(again.failed, privacy: .public)")
             }
-            return (placed, 0)
         }
         return (placed, unplaced.count)
     }

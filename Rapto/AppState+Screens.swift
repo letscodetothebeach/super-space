@@ -89,7 +89,10 @@ extension AppState {
         screenManager.onScreensChanged = { [weak self] in
             guard let self else { return }
             if self.startsServices {
-                MainActor.assumeIsolated { self.displaySettling.begin(reason: "screen parameters") }
+                MainActor.assumeIsolated {
+                    self.displayEventSinceReconcile = true
+                    self.displaySettling.begin(reason: "screen parameters")
+                }
             } else {
                 Task { @MainActor in self.handleScreensChanged() }
             }
@@ -421,12 +424,16 @@ extension AppState {
             origin: lastDisplayMoves[frontWindow.windowID]
         )
         
-        layoutManager.removeWindowFromAllScreens(frontWindow.windowID)
-        
-        guard accessibilityService.setWindowFrame(frontWindow, frame: targetFrame) else {
-            logger.warning("moveWindowToScreen: the window could not be moved")
-            return
+        // An app with its own size steps can refuse the exact frame and still have moved, so a failed
+        // write counts as a failure only when the window is not on the target display.
+        if !accessibilityService.setWindowFrame(frontWindow, frame: targetFrame) {
+            let actual = accessibilityService.getWindowFrame(frontWindow) ?? frontWindow.frame
+            guard DisplayGeometry.owner(of: actual, in: currentDisplays())?.id == target.id else {
+                logger.warning("moveWindowToScreen: the window could not be moved")
+                return
+            }
         }
+        layoutManager.removeWindowFromAllScreens(frontWindow.windowID)
         // Moving it straight back puts it where it was; any other move starts a new way back.
         if lastDisplayMoves[frontWindow.windowID]?.fromDisplayID == target.id {
             lastDisplayMoves.removeValue(forKey: frontWindow.windowID)

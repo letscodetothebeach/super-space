@@ -1190,6 +1190,8 @@ class AppState: ObservableObject {
     var rescueLedger = RescueLedger()
     /// A display change ended while Rapto was paused, locked or without a screen: reconcile when it can
     var pendingDisplayReconcile = false
+    /// macOS reported a display event since the last reconcile pass, even if the arrangement ends up the same
+    var displayEventSinceReconcile = false
     /// The arrangement the last reconcile pass ended with
     var lastReconciledDisplays: [DisplayInfo] = []
     var placementRecorder: Timer?

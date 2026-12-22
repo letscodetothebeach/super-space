@@ -84,6 +84,20 @@ struct DisplayChangeServiceTests {
         scene.settle()
         #expect(!scene.app.isDisplayChangeInProgress)
         scene.service.redistributeNow(forScreenID: scene.screenID)
+        scene.service.runPendingRedistributions()
+        #expect(!scene.writes.isEmpty)
+    }
+
+    @Test("A tiling request made while displays settle is done afterwards, not lost")
+    func requestWhileSettlingIsKept() throws {
+        let scene = try Scene()
+        defer { scene.service.stop() }
+        scene.app.displaySettling.begin(reason: "screen parameters")
+        scene.service.redistributeWindows(forScreenID: scene.screenID)
+        scene.service.runPendingRedistributions()
+        #expect(scene.writes.isEmpty)
+        scene.settle()
+        scene.service.runPendingRedistributions()
         #expect(!scene.writes.isEmpty)
     }
 

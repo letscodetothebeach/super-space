@@ -480,11 +480,11 @@ class AutoTilingService: ObservableObject {
         return activeScreens.contains(screenID)
     }
     
-    /// Drops the redistributions scheduled or queued for the old display arrangement.
+    /// Drops the redistributions scheduled for the old display arrangement. Queued ones stay: they are
+    /// checked against the current desktop when they run, after the displays have settled.
     func cancelScheduledWork() {
         for item in redistributeWorkItems.values { item.cancel() }
         redistributeWorkItems.removeAll()
-        pendingRedistributions.removeAll()
     }
 
     func redistributeNow() {
@@ -1741,7 +1741,9 @@ class AutoTilingService: ObservableObject {
 
         guard activeScreens.contains(screenID) else { return }
         guard !isDisplayChangeInProgress() else {
-            logger.notice("Not redistributing screen \(screenID, privacy: .public): displays are settling")
+            // macOS often switches desktops as part of a display change; the saved layout that visit asked for
+            // must still be restored when the displays have settled.
+            queueRedistribution(forScreenID: screenID, savedSpaceID: requestedSpaceID)
             return
         }
         let currentSpaceID = currentSpaceIDForScreen?(screenID)
