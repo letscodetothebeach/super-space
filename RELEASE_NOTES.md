@@ -3,6 +3,7 @@
 ## Version 6.13
 
 ### New
+- Option+G sends the active window to the other display, and pressing it again brings the window back. With more than two displays it goes to the next one. You can change the key in Settings.
 - Settings has a Stack Bar section: turn the icon bar of a stacked window on or off, pin it to the corners or the middle of any of the four edges, pick its size and its Liquid Glass look, and let it shrink to a thin bar that opens the moment you point at it or press Option+Tab. A live preview shows your choices.
 - You can now check how windows are arranged across your displays with a single command in Terminal.
 - You can now choose a display and desktop for mode and layout changes in Terminal. If you switch desktops first, Rapto skips the change.

@@ -601,7 +601,7 @@ struct SuperSpaceShortcutRowsTests {
     func rowsAreUnique() {
         let actions = SuperSpaceShortcutRows.allActions
         #expect(Set(actions).count == actions.count)
-        // The page covers focus, swap, layouts, stack, pause and the desktops 1 to 9 plus previous and next.
-        #expect(actions.count == 4 + 4 + 2 + 2 + 1 + 2 + 9)
+        // The page covers focus, swap, layouts, the other display, stack, pause and the desktops 1 to 9 plus previous and next.
+        #expect(actions.count == 4 + 4 + 2 + 1 + 2 + 1 + 2 + 9)
     }
 }

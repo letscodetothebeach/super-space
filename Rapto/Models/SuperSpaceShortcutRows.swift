@@ -26,6 +26,8 @@ enum SuperSpaceShortcutRows {
                 actions: [.swapUp, .swapLeft, .swapDown, .swapRight], foldedTitle: nil, foldedActions: []),
         Section(title: "Layout", icon: "rectangle.split.2x1",
                 actions: [.toggleLayout, .cycleSuperLayout], foldedTitle: nil, foldedActions: []),
+        Section(title: "Display", icon: "display.2",
+                actions: [.moveToNextScreen], foldedTitle: nil, foldedActions: []),
         Section(title: "Stack", icon: "square.stack",
                 actions: [.cycleGroupForward, .cycleGroupBackward], foldedTitle: nil, foldedActions: []),
         Section(title: "Desktops", icon: "rectangle.stack",

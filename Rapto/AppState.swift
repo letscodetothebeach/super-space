@@ -1055,6 +1055,10 @@ class AppState: ObservableObject {
     /// Optional test seams for deterministic window action / CLI command unit tests without live CG/AX calls.
     var activeWindowsProvider: (() -> [WindowInfo])? = nil
     var frontmostAppPIDProvider: (() -> pid_t?)? = nil
+    /// Test override for the native full screen check of the window a shortcut acts on.
+    var nativeFullScreenChecker: ((WindowInfo) -> Bool)? = nil
+    /// Where a window went by the Move to Other Display shortcut, so the next press brings it back.
+    var lastDisplayMoves: [CGWindowID: OtherDisplayMove.Origin] = [:]
     var focusedWindowPositionProvider: ((pid_t) -> CGPoint?)? = nil
     var actionRaiseWindowHandler: ((WindowInfo, Bool) -> Bool)? = nil
     var actionSetWindowFramesHandler: (([AccessibilityService.BatchFrameTarget]) -> [CGWindowID: Bool])? = nil

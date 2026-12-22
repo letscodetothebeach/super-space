@@ -208,6 +208,11 @@ extension AppState {
                 Task { @MainActor in self?.cycleSuperLayout() }
             }
         }
+        if let binding = preset.bindings[.moveToNextScreen] {
+            hotkeyManager.registerAdditionalHotkeyWithID(keyCode: binding.keyCode, modifiers: binding.modifiers) { [weak self] in
+                Task { @MainActor in self?.moveWindowToScreen(direction: .next) }
+            }
+        }
         // Same path as the menu's Pause item. Kept registered while paused, see HotkeyManager.registerPauseToggleHotkey.
         if let binding = preset.bindings[.togglePause] {
             hotkeyManager.registerPauseToggleHotkey(keyCode: binding.keyCode, modifiers: binding.modifiers) { [weak self] in

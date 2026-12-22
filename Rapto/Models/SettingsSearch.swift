@@ -281,6 +281,14 @@ enum SettingsSearch {
             keywords: ["window flow", "visual switcher", "carousel", "strip", "cover flow", "preview", "alt tab"]
         ),
         SettingsSearchEntry(
+            id: "shortcuts.moveToOtherDisplay",
+            title: "Move to Other Display",
+            subtitle: "Send the active window to the other display with ⌥G; press it again to bring the window back",
+            section: "Display",
+            tab: .shortcuts,
+            keywords: ["move window", "other display", "other screen", "next display", "external monitor", "second monitor", "send window", "multiple displays"]
+        ),
+        SettingsSearchEntry(
             id: "shortcuts.templateShortcuts",
             title: "Template Shortcuts",
             subtitle: "Apply any built-in or custom layout in Manual mode with one shortcut",

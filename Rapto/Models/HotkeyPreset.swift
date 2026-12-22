@@ -87,6 +87,7 @@ enum HotkeyAction: String, CaseIterable, Codable {
     case toggleLayout = "toggle_layout"
     case cycleSuperLayout = "cycle_super_layout"
     case togglePause = "toggle_pause"
+    case moveToNextScreen = "move_to_next_screen"
     case switchToPreviousDesktop = "switch_to_previous_desktop"
     case switchToNextDesktop = "switch_to_next_desktop"
     case switchToDesktop1 = "switch_to_desktop_1"
@@ -175,6 +176,7 @@ enum HotkeyAction: String, CaseIterable, Codable {
         case .toggleLayout: return "Switch Layout (Full / Tile)"
         case .cycleSuperLayout: return "Cycle Layout (Tile, Full, Off)"
         case .togglePause: return "Pause or Resume Super Space"
+        case .moveToNextScreen: return "Move to Other Display"
         case .switchToPreviousDesktop: return "Previous Desktop"
         case .switchToNextDesktop: return "Next Desktop"
         case .switchToDesktop1: return "Desktop 1"
@@ -328,6 +330,9 @@ struct HotkeyPreset: Codable {
         // Layout: Option+F switches Full <-> Tile, Option+Shift+F cycles Tile, Full, Off.
         bindings[.toggleLayout] = HotkeyBinding(keyCode: 0x03, modifiers: opt)
         bindings[.cycleSuperLayout] = HotkeyBinding(keyCode: 0x03, modifiers: optShift)
+
+        // Display: Option+G moves the active window to the other display (the next one with more than two).
+        bindings[.moveToNextScreen] = HotkeyBinding(keyCode: 0x05, modifiers: opt)
 
         // Stack: Option+Tab and Option+Shift+Tab move through the windows of the focused slot.
         bindings[.cycleGroupForward] = HotkeyBinding(keyCode: 0x30, modifiers: opt)
@@ -815,7 +820,7 @@ class HotkeyPresetStorage {
 
     /// Actions added to the presets after users had saved their own shortcuts. Their default
     /// shortcut gives way to a shortcut the user has put on something else.
-    static let laterAddedActions: Set<HotkeyAction> = [.openWindowFlow]
+    static let laterAddedActions: Set<HotkeyAction> = [.openWindowFlow, .moveToNextScreen]
 
     /// The base preset with the user's changes on top. A later-added action the user has not set
     /// stays without a shortcut when its default one is already taken by the user's own choice;

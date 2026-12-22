@@ -361,6 +361,15 @@ extension AppState {
             return
         }
 
+        lastDisplayMoves = lastDisplayMoves.filter { id, _ in allWindows.contains { $0.windowID == id } }
+        guard OtherDisplayMove.isPossible(
+            displayCount: screenManager.screenCount,
+            isNativeFullScreen: isNativeFullScreenWindow(frontWindow)
+        ) else {
+            debugLog("AppState", " moveWindowToScreen: native full screen window, nothing to do")
+            return
+        }
+
         let currentScreen = screenManager.screen(for: frontWindow)
         
         let targetDirection: ScreenDirection
@@ -380,15 +389,27 @@ extension AppState {
             return
         }
         
-        let targetFrame = calculateTargetFrame(
-            forWindow: frontWindow,
-            fromScreen: currentScreen,
-            toScreen: targetScreen
+        let source = screenManager.displayInfo(for: currentScreen)
+        let target = screenManager.displayInfo(for: targetScreen)
+        let targetFrame = OtherDisplayMove.targetFrame(
+            window: frontWindow.frame, source: source, target: target,
+            origin: lastDisplayMoves[frontWindow.windowID]
         )
         
         layoutManager.removeWindowFromAllScreens(frontWindow.windowID)
         
-        _ = accessibilityService.setWindowFrame(frontWindow, frame: targetFrame)
+        guard accessibilityService.setWindowFrame(frontWindow, frame: targetFrame) else {
+            logger.warning("moveWindowToScreen: the window could not be moved")
+            return
+        }
+        // Moving it straight back puts it where it was; any other move starts a new way back.
+        if lastDisplayMoves[frontWindow.windowID]?.fromDisplayID == target.id {
+            lastDisplayMoves.removeValue(forKey: frontWindow.windowID)
+        } else {
+            lastDisplayMoves[frontWindow.windowID] = OtherDisplayMove.Origin(
+                fromDisplayID: source.id, toDisplayID: target.id, frame: frontWindow.frame
+            )
+        }
         
         logger.info("Moved '\(frontWindow.ownerName)' from \(self.screenManager.displayName(for: currentScreen)) to \(self.screenManager.displayName(for: targetScreen))")
         
@@ -442,31 +463,30 @@ extension AppState {
         }
         
         groupIndicatorManager?.updateIndicators()
+        scheduleFocusAfterDisplayMove(of: frontWindow)
     }
-    
-    /// Preserves relative position/size within the visible frame
-    private func calculateTargetFrame(
-        forWindow window: WindowInfo,
-        fromScreen: NSScreen,
-        toScreen: NSScreen
-    ) -> CGRect {
-        let sourceFrame = screenManager.visibleFrame(for: fromScreen)
-        let targetVisibleFrame = screenManager.visibleFrame(for: toScreen)
-        
-        let windowAppKit = screenManager.convertFromCGCoordinates(frame: window.frame, for: fromScreen)
-        
-        let relativeX = (windowAppKit.origin.x - sourceFrame.origin.x) / sourceFrame.width
-        let relativeY = (windowAppKit.origin.y - sourceFrame.origin.y) / sourceFrame.height
-        let relativeWidth = windowAppKit.width / sourceFrame.width
-        let relativeHeight = windowAppKit.height / sourceFrame.height
-        
-        let targetAppKit = CGRect(
-            x: targetVisibleFrame.origin.x + (relativeX * targetVisibleFrame.width),
-            y: targetVisibleFrame.origin.y + (relativeY * targetVisibleFrame.height),
-            width: relativeWidth * targetVisibleFrame.width,
-            height: relativeHeight * targetVisibleFrame.height
-        )
-        
-        return screenManager.convertToCGCoordinates(frame: targetAppKit, for: toScreen)
+
+    /// After both displays have tiled again (the source is the last, at 400 ms), the moved window is
+    /// raised so it is the front window of its slot and keeps the keyboard, and the highlight and the
+    /// stack indicators follow it. Skipped when the user has gone to another app in the meantime.
+    private func scheduleFocusAfterDisplayMove(of window: WindowInfo) {
+        let capturedPauseGen = pauseGeneration
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(650))
+            guard let self, !self.isPaused, self.pauseGeneration == capturedPauseGen else { return }
+            let frontmost = self.frontmostAppPIDProvider?() ?? NSWorkspace.shared.frontmostApplication?.processIdentifier
+            if frontmost == window.ownerPID {
+                self.raiseWindowViaAccessibility(window)
+            }
+            self.updateHighlightForCurrentMode()
+            self.groupIndicatorManager?.updateIndicators()
+            self.objectWillChange.send()
+        }
+    }
+
+    /// Native full screen is its own desktop; moving it would leave a broken state.
+    func isNativeFullScreenWindow(_ window: WindowInfo) -> Bool {
+        if let nativeFullScreenChecker { return nativeFullScreenChecker(window) }
+        return accessibilityService.isWindowFullScreen(window)
     }
 }

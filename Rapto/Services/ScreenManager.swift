@@ -435,6 +435,15 @@ class ScreenManager {
         )
     }
     
+    /// The display as the placement rules see it, in CG coordinates.
+    func displayInfo(for screen: NSScreen) -> DisplayInfo {
+        DisplayInfo(
+            id: identifier(for: screen),
+            frame: convertToCGCoordinates(frame: screen.frame, for: screen),
+            visibleFrame: visibleCGFrame(for: screen)
+        )
+    }
+
     // MARK: - Following Visible Area Changes
 
     /// Visible area of a screen in CG coordinates
