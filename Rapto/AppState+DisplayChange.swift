@@ -162,6 +162,7 @@ extension AppState {
         }
         // Requests that came during the phase (a desktop switch's saved layout) now, not at the next timer tick
         autoTilingService?.runPendingRedistributions()
+        scheduleCheckAfterReconcile()
         lastReconciledDisplays = displays
         // The way back of a window sent to another display by shortcut is only good while both displays are there
         let connected = Set(displays.map(\.id))
@@ -180,6 +181,20 @@ extension AppState {
             tiled=\(tiled, privacy: .public) rescued=\(rescue.moved, privacy: .public) failed=\(rescue.failed, privacy: .public) \
             untouched=\(rescue.untouched, privacy: .public) skipped: \(skipped, privacy: .public)
             """)
+    }
+
+    /// Desktop restores and slow apps can still move windows just after the pass. One more look catches a
+    /// window that ended up off screen because of that; it does nothing when all is well.
+    private func scheduleCheckAfterReconcile() {
+        let generation = displayChangeGeneration
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard let self, self.displayChangeGeneration == generation, !self.isDisplayChangeInProgress, !self.isPaused,
+                  UserSession.isActive, NSEvent.pressedMouseButtons == 0 else { return }
+            let summary = self.rescueLostWindows(displays: self.currentDisplays(), reason: "check after display change")
+            logger.notice("Check after display change: rescued=\(summary.moved, privacy: .public) untouched=\(summary.untouched, privacy: .public)")
+            if summary.moved > 0 { self.autoTilingService?.redistributeNow() }
+        }
     }
 
     // MARK: - Where windows were

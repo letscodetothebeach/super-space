@@ -608,7 +608,7 @@ class AutoTilingService: ObservableObject {
               let state = layoutManager?.state(forScreenID: screenID),
               let template = state.template,
               let screen = screenManager.screen(for: screenID) else { return }
-        let visible = slotsVisibleFrame[screenID] ?? screenManager.visibleCGFrame(for: screen)
+        let visible = state.visibleArea ?? slotsVisibleFrame[screenID] ?? screenManager.visibleCGFrame(for: screen)
         let gaps = slotsGaps[screenID] ?? screenManager.currentGaps
         let slots = state.slots.sorted { $0.index < $1.index }.map { (frame: $0.frame, windowIDs: $0.windows.map(\.windowID)) }
         floatedLayouts[windowID] = FloatedLayout(templateID: template.id, visibleFrame: visible, gaps: gaps, slots: slots)
@@ -1996,6 +1996,12 @@ class AutoTilingService: ObservableObject {
             }
         }
         
+        let currentVisible = screenManager.visibleCGFrame(for: screen)
+        if !WindowLayoutManager.framesBelong(layoutFrames, to: currentVisible) {
+            logger.notice("Slot frames were outside the display's visible area; using the layout's own")
+            layoutFrames = defaultSlotFrames(for: sortedZones, on: screen)
+        }
+
         // Build slots from assignments
         // Use saved frames if available (preserves manual resize), otherwise calculate from template
         var newSlots: [Slot] = []
@@ -2271,7 +2277,7 @@ class AutoTilingService: ObservableObject {
             slots: slots.map { $0.windows.map(\.windowID) },
             templateID: template.id,
             frames: slots.map(\.frame),
-            visibleFrame: slotsVisibleFrame[screenID] ?? screenManager.visibleCGFrame(for: screen),
+            visibleFrame: state.visibleArea ?? slotsVisibleFrame[screenID] ?? screenManager.visibleCGFrame(for: screen),
             gaps: slotsGaps[screenID] ?? screenManager.currentGaps
         )
     }
@@ -2355,7 +2361,9 @@ class AutoTilingService: ObservableObject {
               state.slots.count == defaults.count,
               state.managedWindowIDs.count == windowCount else { return defaults }
         let visible = screenManager.visibleCGFrame(for: screen)
-        let laidOutFor = slotsVisibleFrame[screenID] ?? visible
+        // From the layout itself: a layout restored on a desktop switch never passes through here, so this
+        // service's own record can still be the area before the display change.
+        let laidOutFor = state.visibleArea ?? slotsVisibleFrame[screenID] ?? visible
         let laidOutGaps = slotsGaps[screenID] ?? screenManager.currentGaps
         let currentGaps = screenManager.currentGaps
         debugLog("AutoTiling", " Same layout and \(windowCount) window(s): keeping the current slot proportions (gaps \(laidOutGaps.windowGap)/\(laidOutGaps.screenEdgeGap) -> \(currentGaps.windowGap)/\(currentGaps.screenEdgeGap))")

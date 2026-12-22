@@ -817,6 +817,8 @@ extension AppState {
         if let overrideScreenFrame {
             screenFrame = overrideScreenFrame
         } else if let screen = screenManager.screen(for: screenID) {
+            // Slots of an earlier arrangement and windows of the current one can't be compared or mixed
+            if let area = screenState.visibleArea, area != screenManager.visibleCGFrame(for: screen) { return }
             screenFrame = screenManager.visibleFrame(for: screen)
         } else {
             return

@@ -131,6 +131,11 @@ struct LayoutState {
 
     /// Preferences can change while a desktop is waiting to resume. Save the insets its slots actually use.
     var frameGaps: ScreenManager.GapSettings?
+
+    /// The visible area (CG coordinates) the slot frames were made for. It belongs with the frames: when the
+    /// display changes size or origin, anything kept apart from them can be out of date, and the frames are
+    /// then converted twice or not at all, which puts windows off the screen.
+    var visibleArea: CGRect?
     
     /// Array of slots in fill order (index matches fillOrder)
     var slots: [Slot] = []
@@ -466,6 +471,7 @@ class WindowLayoutManager: ObservableObject {
         var newState = LayoutState()
         newState.template = template
         newState.frameGaps = screenManager.currentGaps
+        newState.visibleArea = visibleFrame(forScreenID: screenID)
         newState.slots = newSlots
         newState.spaceID = spaceID
         
@@ -502,6 +508,7 @@ class WindowLayoutManager: ObservableObject {
         var newState = LayoutState()
         newState.template = template
         newState.frameGaps = gaps
+        newState.visibleArea = visibleFrame(forScreenID: screenID)
         newState.slots = slots
         newState.spaceID = spaceID
         newState.observedSpaceID = observedSpaceID
@@ -1364,12 +1371,15 @@ class WindowLayoutManager: ObservableObject {
         fromGaps previousGaps: ScreenManager.GapSettings? = nil
     ) {
         guard var screenState = screenStates[screenID], screenState.template != nil else { return }
+        // A layout restored after the change is already in the new area; only the frames know
+        let old = screenState.visibleArea ?? old
         for index in screenState.slots.indices {
             screenState.slots[index].frame = screenManager.rescale(
                 screenState.slots[index].frame, from: old, to: new, fromGaps: previousGaps
             )
         }
         screenState.frameGaps = screenManager.currentGaps
+        screenState.visibleArea = new
         screenStates[screenID] = screenState
         if screenID == activeScreenID {
             state = screenState
@@ -1403,6 +1413,7 @@ class WindowLayoutManager: ObservableObject {
         }
         
         screenState.frameGaps = screenManager.currentGaps
+        screenState.visibleArea = visibleFrame(forScreenID: screenID)
         screenStates[screenID] = screenState
         
         if screenID == activeScreenID {
@@ -1640,7 +1651,7 @@ class WindowLayoutManager: ObservableObject {
         let savedInfo = SavedLayoutInfo(
             templateID: template.id,
             slots: savedSlots,
-            visibleFrame: visibleFrame(forScreenID: screenID),
+            visibleFrame: layoutState.visibleArea ?? visibleFrame(forScreenID: screenID),
             bootTime: WindowInfo.currentBootTime,
             gaps: layoutState.frameGaps
         )
@@ -1662,6 +1673,14 @@ class WindowLayoutManager: ObservableObject {
         screenManager.screen(for: screenID).map(screenManager.visibleCGFrame(for:))
     }
 
+    /// Whether slot frames can belong to a visible area. A slot can reach a little past it (a window with a
+    /// large minimum size), but one that is mostly outside was recorded for another display arrangement.
+    nonisolated static func framesBelong(_ frames: [CGRect], to area: CGRect) -> Bool {
+        frames.allSatisfy { frame in
+            DisplayGeometry.visibleShare(of: frame, on: area) >= 0.75
+        }
+    }
+
     private func fitted(
         _ info: SavedLayoutInfo,
         toScreenID screenID: String,
@@ -1670,6 +1689,15 @@ class WindowLayoutManager: ObservableObject {
         let unchanged = LoadedSavedLayout(info: info, wasRescaled: false)
         guard let new = visibleFrame(forScreenID: screenID) else { return unchanged }
         let old = info.visibleFrame ?? new
+        if !Self.framesBelong(info.slots.compactMap(\.frame), to: old) {
+            // Saved by a version that could store frames of one arrangement with the area of another. The
+            // windows of each slot are still right; the frames come from the template.
+            logger.notice("Saved slot frames are outside their display area; using the layout's own")
+            var repaired = info
+            for index in repaired.slots.indices { repaired.slots[index].frame = nil }
+            repaired.visibleFrame = new
+            return LoadedSavedLayout(info: repaired, wasRescaled: true)
+        }
         let newGaps = screenManager.currentGaps
         // A deferred change can predate the most recent save. Older records have no gap metadata.
         let oldGaps = info.gaps ?? fromGaps ?? newGaps
@@ -1825,7 +1853,7 @@ class WindowLayoutManager: ObservableObject {
                     bundleIDs: slot.windows.compactMap(\.bundleIdentifier)
                 )
             },
-            visibleFrame: visibleFrame(forScreenID: screenID),
+            visibleFrame: layoutState.visibleArea ?? visibleFrame(forScreenID: screenID),
             gaps: layoutState.frameGaps
         )
     }
@@ -2256,6 +2284,7 @@ class WindowLayoutManager: ObservableObject {
         var newState = LayoutState()
         newState.template = template
         newState.frameGaps = savedInfo.gaps ?? (completeLayout ? screenManager.currentGaps : nil)
+        newState.visibleArea = savedInfo.visibleFrame ?? visibleFrame(forScreenID: screenID)
         newState.slots = newSlots
         newState.spaceID = spaceID
         

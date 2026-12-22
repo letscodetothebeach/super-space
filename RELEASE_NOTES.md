@@ -18,6 +18,7 @@
 
 ### Fixes: Multiple displays
 - Connecting or disconnecting a display no longer throws your windows around. Rapto waits until macOS has finished, brings back any window that ended up off the screen, and puts windows back on a display when it returns, in the same place and order.
+- Windows on a laptop screen no longer end up almost entirely off its left edge after an external display is reconnected.
 
 ### Fixes: Layouts and overlay
 - When you switch focus, move a window, or swap windows, Rapto now prefers the window or space directly in the direction you chose.
