@@ -1042,6 +1042,71 @@ class WindowLayoutManager: ObservableObject {
         return [draggedPlace?.screenID, targetPlace.screenID].compactMap { $0 }
     }
 
+    // MARK: - Merge Drop (Super Space)
+
+    /// A slot left empty takes the back window of the largest stack, the last one on a tie, so no
+    /// slot stays empty while another holds two or more.
+    nonisolated static func refillEmptySlots<ID>(_ slots: inout [[ID]]) {
+        for index in slots.indices where slots[index].isEmpty {
+            let largest = slots.map(\.count).max() ?? 0
+            guard largest > 1, let donor = slots.indices.last(where: { slots[$0].count == largest }) else { return }
+            slots[index] = [slots[donor].removeLast()]
+        }
+    }
+
+    /// The slots after `id` is dropped on slot `target`: it goes to the front of that stack, the
+    /// slot it came from keeps its other windows and, if left empty, is refilled.
+    /// - Returns: nil when the drop changes nothing (unknown window or slot, or already in `target`)
+    nonisolated static func mergedSlots<ID: Equatable>(_ slots: [[ID]], moving id: ID, intoSlot target: Int) -> [[ID]]? {
+        guard slots.indices.contains(target),
+              let source = slots.firstIndex(where: { $0.contains(id) }), source != target else { return nil }
+        var result = slots
+        result[source].removeAll { $0 == id }
+        result[target].insert(id, at: 0)
+        refillEmptySlots(&result)
+        return result
+    }
+
+    /// Drops a window on the slot of `targetWindowID`: it joins the front of that slot's stack.
+    /// - Returns: The windows other than the dropped one that now sit in a different slot (the
+    ///   refill of the slot it left), so the caller can lay them out. Nil when nothing changed.
+    @discardableResult
+    func mergeWindow(_ windowID: CGWindowID, intoSlotOf targetWindowID: CGWindowID, forScreenID screenID: String) -> [CGWindowID]? {
+        var screenState = state(forScreenID: screenID)
+        guard let targetIndex = screenState.slotIndex(for: targetWindowID) else { return nil }
+        let before = screenState.slots.map { $0.windows.map(\.windowID) }
+        guard let after = Self.mergedSlots(before, moving: windowID, intoSlot: targetIndex) else { return nil }
+
+        let windows = Dictionary(screenState.slots.flatMap(\.windows).map { ($0.windowID, $0) }, uniquingKeysWith: { first, _ in first })
+        var refilled: [CGWindowID] = []
+        for index in screenState.slots.indices where before[index] != after[index] {
+            let frame = screenState.slots[index].frame
+            screenState.slots[index].windows = after[index].compactMap { id in
+                guard let window = windows[id] else { return nil }
+                if before[index].contains(id) { return window }
+                if id != windowID { refilled.append(id) }
+                return WindowInfo(
+                    id: window.id, windowID: window.windowID, ownerPID: window.ownerPID, title: window.title,
+                    ownerName: window.ownerName, bundleIdentifier: window.bundleIdentifier, frame: frame,
+                    thumbnail: window.thumbnail
+                )
+            }
+            if let only = screenState.slots[index].windows.first, screenState.slots[index].windows.count == 1 {
+                screenState.slots[index].originalBundleID = only.bundleIdentifier
+                screenState.slots[index].originalOwnerName = only.ownerName
+            }
+        }
+        screenStates[screenID] = screenState
+        if screenID == activeScreenID {
+            state.slots = screenState.slots
+        }
+        for index in screenState.slots.indices where before[index] != after[index] {
+            slotUpdated.send((index, screenState.slots[index]))
+        }
+        debugLog("WindowLayoutManager", " Merged window \(windowID) into slot \(targetIndex) on \(screenID): \(after)")
+        return refilled
+    }
+
     // MARK: - Move Window to Slot
     
     /// Move a window to another slot (without swapping)

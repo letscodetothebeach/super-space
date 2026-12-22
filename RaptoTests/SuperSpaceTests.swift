@@ -213,7 +213,78 @@ struct SuperSpaceTests {
     func tileMemoryMoreWindowsThanSlots() {
         let slots = restore([[1], [2], [3, 4]], [9, 8, 4, 3, 2, 1])
         #expect(slots == [[1], [2], [3, 4, 9, 8]])
-        #expect(slots.map(\.count).dropLast().allSatisfy { $0 == 1 })
+    }
+
+    @Test("Back to Tile: a stack in any slot goes back as it was")
+    func tileMemoryKeepsStacksInAnySlot() {
+        #expect(restore([[1, 5], [2, 6], [3, 4]], [6, 5, 4, 3, 2, 1]) == [[1, 5], [2, 6], [3, 4]])
+        #expect(restore([[1, 5, 7], [2], [3]], [7, 5, 3, 2, 1]) == [[1, 5, 7], [2], [3]])
+        // A window closed from a stack in slot 1 leaves that stack smaller
+        #expect(restore([[1, 5, 7], [2], [3]], [5, 3, 2, 1]) == [[1, 5], [2], [3]])
+    }
+
+    @Test("Back to Tile: a new window still joins the last stack, not an earlier one")
+    func tileMemoryNewWindowJoinsLast() {
+        #expect(restore([[1, 5], [2], [3]], [9, 5, 3, 2, 1]) == [[1, 5], [2], [3, 9]])
+    }
+
+    @Test("Back to Tile: a slot emptied by closed windows takes the back of the largest stack")
+    func tileMemoryRefillFromLargestStack() {
+        #expect(restore([[1], [2, 6], [3, 4, 5]], [6, 5, 4, 3, 2]) == [[5], [2, 6], [3, 4]])
+        #expect(restore([[1], [2, 6], [3, 4]], [6, 4, 3, 2]) == [[4], [2, 6], [3]])
+        #expect(restore([[1], [2, 6, 7], [3, 4]], [7, 6, 4, 3, 2]) == [[7], [2, 6], [3, 4]])
+    }
+
+    // MARK: Merge drop
+
+    private func merge(_ slots: [[CGWindowID]], _ id: CGWindowID, into target: Int) -> [[CGWindowID]]? {
+        WindowLayoutManager.mergedSlots(slots, moving: id, intoSlot: target)
+    }
+
+    @Test("A drop on slot 1, 2 or 3 puts the window in front of that stack")
+    func mergeIntoAnySlot() {
+        #expect(merge([[1, 6], [2], [3, 4]], 6, into: 1) == [[1], [6, 2], [3, 4]])
+        #expect(merge([[1, 6], [2], [3, 4]], 4, into: 0) == [[4, 1, 6], [2], [3]])
+        #expect(merge([[1], [2, 6], [3, 4]], 3, into: 0) == [[3, 1], [2, 6], [4]])
+        #expect(merge([[1, 6], [2], [3, 4]], 2, into: 2) == [[1, 6], [4], [2, 3]])
+        #expect(merge([[1, 6], [7, 2], [3]], 3, into: 1) == [[1, 6], [3, 7], [2]])
+    }
+
+    @Test("A source left empty takes the back of the largest stack, the last on a tie")
+    func mergeRefillsSource() {
+        // The two stacks tie, so the last slot gives its back window
+        #expect(merge([[1], [2], [3, 4]], 1, into: 1) == [[4], [1, 2], [3]])
+        // The largest stack is not the last one
+        #expect(merge([[1], [2, 5, 6, 7], [3, 4]], 1, into: 2) == [[7], [2, 5, 6], [1, 3, 4]])
+        // One window per slot: the merged stack gives its back window away, so it ends as a swap
+        #expect(merge([[1], [2], [3]], 1, into: 1) == [[2], [1], [3]])
+    }
+
+    @Test("Every slot is filled whenever there are enough windows")
+    func mergeNeverLeavesAnEmptySlotBesideAStack() {
+        for target in 0..<3 {
+            for id: CGWindowID in 1...5 {
+                guard let result = merge([[1], [2], [3, 4, 5]], id, into: target) else { continue }
+                #expect(result.allSatisfy { !$0.isEmpty })
+                #expect(result.flatMap { $0 }.sorted() == [1, 2, 3, 4, 5])
+            }
+        }
+    }
+
+    @Test("A drop on the window's own slot, or on nothing, changes nothing")
+    func mergeOnOwnSlot() {
+        let slots: [[CGWindowID]] = [[1], [2, 5], [3, 4]]
+        #expect(merge(slots, 5, into: 1) == nil)
+        #expect(merge(slots, 1, into: 0) == nil)
+        #expect(merge(slots, 9, into: 0) == nil)
+        #expect(merge(slots, 1, into: 3) == nil)
+    }
+
+    @Test("Refilling takes nothing from slots that hold one window")
+    func refillNeedsAStack() {
+        var slots: [[CGWindowID]] = [[], [1]]
+        WindowLayoutManager.refillEmptySlots(&slots)
+        #expect(slots == [[], [1]])
     }
 
     @Test("Full stacks the focused window first, then the Tile order")

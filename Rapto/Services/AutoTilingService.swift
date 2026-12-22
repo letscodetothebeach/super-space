@@ -2276,9 +2276,9 @@ class AutoTilingService: ObservableObject {
     }
 
     /// Window IDs per slot for a return to Tile. Remembered windows that still exist go back to their
-    /// slot and stack position; the windows with no place (`current` order, newest first) fill the
-    /// empty slots, then join the last stack. A slot still empty takes the back of a stack, so every
-    /// slot holds a window whenever there are enough.
+    /// slot and stack position, in any slot; the windows with no place (`current` order, newest first)
+    /// fill the empty slots, then join the last stack. A slot still empty takes the back of the largest
+    /// stack, so every slot holds a window whenever there are enough.
     nonisolated static func restoredTileSlots(
         remembered: [[CGWindowID]], current: [CGWindowID], slotCount: Int
     ) -> [[CGWindowID]] {
@@ -2286,27 +2286,18 @@ class AutoTilingService: ObservableObject {
         let present = Set(current)
         var slots = Array(repeating: [CGWindowID](), count: slotCount)
         var placed = Set<CGWindowID>()
-        var extras: [CGWindowID] = []
         for (index, members) in remembered.prefix(slotCount).enumerated() {
             for id in members where present.contains(id) && placed.insert(id).inserted {
-                // Tile keeps one window per slot except the last
-                if index < slotCount - 1 && !slots[index].isEmpty {
-                    extras.append(id)
-                } else {
-                    slots[index].append(id)
-                }
+                slots[index].append(id)
             }
         }
         var seen = placed
-        var unplaced = current.filter { !placed.contains($0) && seen.insert($0).inserted } + extras
+        var unplaced = current.filter { !placed.contains($0) && seen.insert($0).inserted }
         for index in slots.indices where slots[index].isEmpty && !unplaced.isEmpty {
             slots[index] = [unplaced.removeFirst()]
         }
         slots[slotCount - 1].append(contentsOf: unplaced)
-        for index in slots.indices where slots[index].isEmpty {
-            guard let donor = slots.indices.last(where: { slots[$0].count > 1 }) else { break }
-            slots[index] = [slots[donor].removeLast()]
-        }
+        WindowLayoutManager.refillEmptySlots(&slots)
         return slots
     }
 
