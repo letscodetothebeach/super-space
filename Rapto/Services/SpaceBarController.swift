@@ -553,6 +553,14 @@ final class SpaceBarController: ObservableObject {
     /// Cleared on every app launch/quit/activate/hide/unhide notification, and periodically as a safety net.
     private var hiddenByPID: [pid_t: Bool] = [:]
     private var hiddenByPIDResetDate = Date()
+    /// What the snapshot asks LaunchServices about each app, kept for as long as `hiddenByPID` is: the
+    /// answers do not change between launches, but asking costs about 150 µs an app on every refresh.
+    private struct AppInfo {
+        let bundleIdentifier: String?
+        let ownName: String?
+        let localizedName: String?
+    }
+    private var appInfoByPID: [pid_t: AppInfo] = [:]
     private let hiddenByPIDLifetime: TimeInterval = 10
     private var cycleIndex: [String: Int] = [:]
     /// Remembers each desktop's app icon order across refreshes so focus changes do not shuffle icons.
@@ -4425,6 +4433,7 @@ final class SpaceBarController: ObservableObject {
     }
 
 
+
     // MARK: Where the dock is drawn
     // The view lays the dock out once and moves it by transforms, so the frames it reports stay the ones
     // at rest, in the pill's own coordinates. These work out what is on screen now, in panel coordinates,
@@ -4658,6 +4667,7 @@ final class SpaceBarController: ObservableObject {
                     : nil
                 Task { @MainActor in
                     controller.hiddenByPID.removeAll()
+                    controller.appInfoByPID.removeAll()
                     controller.refresh()
                     switch name {
                     case NSWorkspace.didLaunchApplicationNotification:
@@ -4702,6 +4712,7 @@ final class SpaceBarController: ObservableObject {
             guard let controller = self else { return }
             Task { @MainActor in
                 controller.icons.removeAll()
+                controller.appInfoByPID.removeAll()
                 // Redraw even when the bar's windows did not change
                 controller.iconRevision += 1
                 controller.refresh()
@@ -5901,13 +5912,12 @@ final class SpaceBarController: ObservableObject {
                 }
                 let glyphs = order.map { pid in
                     let windows = grouped[pid] ?? []
-                    let runningApp = NSRunningApplication(processIdentifier: pid)
+                    let info = appInfo(for: pid)
                     return SpaceBarGlyph(
                         pid: pid,
-                        bundleIdentifier: AppBundleLookup.bundleIdentifier(for: runningApp),
+                        bundleIdentifier: info.bundleIdentifier,
                         // A web app's own name and icon, not those of the runtime it runs from
-                        appName: runningApp.flatMap { AppIdentity.shared.ownApp(of: $0)?.name }
-                            ?? windows.first?.ownerName ?? runningApp?.localizedName ?? "App",
+                        appName: info.ownName ?? windows.first?.ownerName ?? info.localizedName ?? "App",
                         icon: icon(for: pid),
                         windows: windows
                     )
@@ -5977,6 +5987,7 @@ final class SpaceBarController: ObservableObject {
         let ownPID = ProcessInfo.processInfo.processIdentifier
         if Date().timeIntervalSince(hiddenByPIDResetDate) > hiddenByPIDLifetime {
             hiddenByPID.removeAll()
+            appInfoByPID.removeAll()
             hiddenByPIDResetDate = Date()
         }
         var placed: [(window: ParsedWindow, spaceIDs: [UInt64])] = []
@@ -6228,6 +6239,18 @@ final class SpaceBarController: ObservableObject {
         icons[pid] = CachedIcon(image: image, pixels: pixels, fetchedAt: now, settled: settled)
         if icons.count > 300 { icons.removeAll() }
         return image
+    }
+
+    private func appInfo(for pid: pid_t) -> AppInfo {
+        if let known = appInfoByPID[pid] { return known }
+        let runningApp = NSRunningApplication(processIdentifier: pid)
+        let info = AppInfo(
+            bundleIdentifier: AppBundleLookup.bundleIdentifier(for: runningApp),
+            ownName: runningApp.flatMap { AppIdentity.shared.ownApp(of: $0)?.name },
+            localizedName: runningApp?.localizedName
+        )
+        appInfoByPID[pid] = info
+        return info
     }
 
     private func smallPixels(of image: NSImage) -> Data? {
