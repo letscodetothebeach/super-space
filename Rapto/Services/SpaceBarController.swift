@@ -574,9 +574,12 @@ final class SpaceBarController: ObservableObject {
         onAbort: ((SpaceBarNavigationOutcome) -> Void)?
     )?
     private var actionToken = 0
-    /// Frames of each desktop segment in its pill, for finding the right-clicked desktop.
+    /// Frames of each desktop segment, as laid out at rest, in the pill's own coordinates. What is drawn
+    /// while the dock is magnified is worked out from them (see `displayedSegmentFrames`).
     private var segmentFrames: [String: [UInt64: CGRect]] = [:]
-    /// Frames of each app icon in its pill, for finding a right-clicked app glyph.
+    /// How many times the dock view has reported a size or frame; the hover must not add to it.
+    private(set) var geometryReportCount = 0
+    /// Frames of each app icon as laid out at rest, in the pill's own coordinates.
     private var glyphFrames: [String: [SpaceBarGlyphKey: CGRect]] = [:]
     /// Proven title-bar grab anchors remembered per app across restarts.
     private var grabMemory = DesktopMoveGrabMemory()
@@ -770,9 +773,9 @@ final class SpaceBarController: ObservableObject {
     /// The panel's size and frame without the room the magnification adds. Crowding, hints and the
     /// hover rules go by these, never by the enlarged panel.
     private var restSizes: [String: CGSize] = [:]
+    /// Where a preview's dock is on screen: the stand-in for its panel
+    private var previewFrames: [String: CGRect] = [:]
     private var restFrames: [String: CGRect] = [:]
-    /// The pill in its panel, in the coordinate space of the dock view
-    private var pillFrames: [String: CGRect] = [:]
     /// Screen of each display with a pill, kept from the last layout for the pointer handler
     private var screensByDisplay: [String: NSScreen] = [:]
     private var observers: [NSObjectProtocol] = []
@@ -790,9 +793,26 @@ final class SpaceBarController: ObservableObject {
         "CursorUIViewService", "AirBuddyHelper"
     ]
 
-    init() {}
+    /// A preview of the dock in Settings: nothing it does reaches the desktops, the windows or the
+    /// real dock. It has no panels, so it never starts.
+    let isPreview: Bool
+    /// Holds periodic work back while a dock is magnified. A preview has a gate of its own.
+    private let hoverActivity: DockHoverActivity
+
+    init(isPreview: Bool = false) {
+        self.isPreview = isPreview
+        hoverActivity = isPreview ? DockHoverActivity() : .shared
+    }
+
+    /// What a preview shows: its own desktops and apps, on a menu bar of the given brightness.
+    func setPreview(displays value: [SpaceBarDisplay], menuBarIsDark dark: Bool) {
+        guard isPreview else { return }
+        if menuBarIsDark != dark { menuBarIsDark = dark }
+        displays = value
+    }
 
     func start(enabled: Bool) {
+        guard !isPreview else { return }
         isEnabled = enabled
         guard !started else {
             applyVisibility()
@@ -835,6 +855,7 @@ final class SpaceBarController: ObservableObject {
     /// The style drawn on this display. Whenever the pill hangs below the menu bar (notched screens,
     /// Auto-Hide, or crowded Automatic), it sits over windows where only the dark pill stays readable.
     func look(displayID: String) -> SpaceBarStyle {
+        if isPreview { return style }
         guard style != .dark, let screen = screensByDisplay[displayID] ?? screen(forDisplayID: displayID) else { return style }
         return placesBelowMenuBar(screen, displayID: displayID) ? .dark : style
     }
@@ -931,7 +952,7 @@ final class SpaceBarController: ObservableObject {
 
     /// Switch to a desktop. A click on the number does not activate an app.
     func switchTo(spaceID: UInt64, displayID: String) {
-        guard !isPaused else { return }
+        guard !isPaused, !isPreview else { return }
         onUserUsedDesktopsBar?()
         clearPendingAction(notify: .cancelled)
         askForSwitchPermissionIfNeeded()
@@ -1032,6 +1053,7 @@ final class SpaceBarController: ObservableObject {
     /// Open the app shown by this icon. If its desktop is hidden, switch there
     /// first and activate the window only after that desktop is on screen.
     func focus(_ glyph: SpaceBarGlyph, on spaceID: UInt64, displayID: String) {
+        guard !isPreview else { return }
         guard !isPaused, !glyph.windows.isEmpty else { return }
         onUserUsedDesktopsBar?()
         let key = "\(spaceID)-\(glyph.pid)"
@@ -1142,6 +1164,7 @@ final class SpaceBarController: ObservableObject {
     /// Move the app's front window on one desktop to another desktop. With `follow`,
     /// the user ends up on the target desktop. Otherwise they stay where they were.
     func move(_ glyph: SpaceBarGlyph, from sourceID: UInt64, to targetID: UInt64, displayID: String, follow: Bool) {
+        guard !isPreview else { return }
         guard !isPaused, sourceID != targetID else { return }
         onUserUsedDesktopsBar?()
         let snapshot = readSnapshot(rememberOrder: false)
@@ -2015,7 +2038,7 @@ final class SpaceBarController: ObservableObject {
         targetSpaceID: UInt64?,
         displayID: String
     ) {
-        guard !isPaused else { return }
+        guard !isPaused, !isPreview else { return }
         let shouldPreWake = DesktopMoveGrabPlanner.shouldPreWakeDraggedApp(
             previousDraggedPID: activeGlyphDrag?.pid,
             draggedPID: pid,
@@ -2038,6 +2061,7 @@ final class SpaceBarController: ObservableObject {
     }
 
     func endGlyphDrag() {
+        guard !isPreview else { return }
         let wasDragging = activeGlyphDrag != nil
         activeGlyphDrag = nil
         lastRenderedDragHintContent = nil
@@ -2132,6 +2156,7 @@ final class SpaceBarController: ObservableObject {
     }
 
     func handleAccessibilityWarningTap(displayID: String) {
+        guard !isPreview else { return }
         if let screen = screen(forDisplayID: displayID) ?? NSScreen.main {
             showNotice(AppState.accessibilityOffMessage, on: screen)
         }
@@ -2154,6 +2179,7 @@ final class SpaceBarController: ObservableObject {
     }
 
     func moveToNewDesktop(_ glyph: SpaceBarGlyph, from sourceID: UInt64, displayID: String, follow: Bool) {
+        guard !isPreview else { return }
         guard !isPaused, !moveBusy else { return }
         let snapshot = readSnapshot(rememberOrder: false)
         guard let window = resolveFrontmostGlyphWindow(for: glyph, on: sourceID, displayID: displayID, snapshot: snapshot),
@@ -2219,7 +2245,7 @@ final class SpaceBarController: ObservableObject {
         handle: SpaceBarNavigationHandle?,
         completion: @escaping (SpaceBarAddDesktopOutcome) -> Void
     ) {
-        guard !isPaused else {
+        guard !isPaused, !isPreview else {
             completion(.cancelled)
             return
         }
@@ -4053,12 +4079,15 @@ final class SpaceBarController: ObservableObject {
     // MARK: - Right-click menu
 
     func updateSegmentFrames(_ frames: [UInt64: CGRect], for displayID: String) {
+        geometryReportCount += 1
         segmentFrames[displayID] = frames
     }
 
     func updateGlyphFrames(_ frames: [SpaceBarGlyphKey: CGRect], for displayID: String) {
+        geometryReportCount += 1
         glyphFrames[displayID] = frames
     }
+
 
     nonisolated static func hitGlyphPID(
         at point: CGPoint,
@@ -4072,24 +4101,25 @@ final class SpaceBarController: ObservableObject {
 
     /// The desktop segment nearest to this x position in the pill.
     func spaceID(atX x: CGFloat, displayID: String) -> UInt64? {
-        segmentFrames[displayID]?.min { distance(x, to: $0.value) < distance(x, to: $1.value) }?.key
+        displayedSegmentFrames(displayID: displayID).min { distance(x, to: $0.value) < distance(x, to: $1.value) }?.key
     }
 
     fileprivate func showMenu(for event: NSEvent, in view: NSView, displayID: String) {
         let point = view.convert(event.locationInWindow, from: nil)
         let swiftUIPoint = view.isFlipped ? point : CGPoint(x: point.x, y: view.bounds.height - point.y)
         // The panel is larger than the dock while magnified: right-clicking its transparent part does nothing
-        if let pill = pillFrames[displayID],
-           !SpaceDockMagnification.keepsMagnification(
-               at: swiftUIPoint, pill: pill.insetBy(dx: -1, dy: -1), icons: Array((glyphFrames[displayID] ?? [:]).values)
-           ) { return }
+        let glyphs = displayedGlyphFrames(displayID: displayID)
+        guard restSizes[displayID] != nil,
+              SpaceDockMagnification.keepsMagnification(
+                  at: swiftUIPoint, pill: displayedPillFrame(displayID: displayID).insetBy(dx: -1, dy: -1), icons: Array(glyphs.values)
+              ) else { return }
         guard let spaceID = spaceID(atX: point.x, displayID: displayID),
               let space = displays.first(where: { $0.id == displayID })?.spaces.first(where: { $0.id == spaceID }),
               !space.isFullScreen else { return }
         let hitGlyph = Self.hitGlyphPID(
             at: swiftUIPoint,
             in: spaceID,
-            glyphFrames: glyphFrames[displayID] ?? [:]
+            glyphFrames: glyphs
         ).flatMap { pid in
             space.glyphs.first { $0.pid == pid }
         }
@@ -4387,12 +4417,58 @@ final class SpaceBarController: ObservableObject {
         magnifier.onExpansionChange = { [weak self] _ in
             self?.panelExpansionChanged(displayID: displayID)
         }
+        magnifier.onActiveChange = { [weak self] _ in
+            self?.updateHoverActivity()
+        }
         magnifiers[displayID] = magnifier
         return magnifier
     }
 
-    func updatePillFrame(_ frame: CGRect, for displayID: String) {
-        pillFrames[displayID] = frame
+
+    // MARK: Where the dock is drawn
+    // The view lays the dock out once and moves it by transforms, so the frames it reports stay the ones
+    // at rest, in the pill's own coordinates. These work out what is on screen now, in panel coordinates,
+    // from them and the magnifier's shown pointer.
+
+    private func displayedGeometry(displayID: String) -> (restWidth: CGFloat, panelWidth: CGFloat, magnifier: SpaceDockMagnifier)? {
+        guard let magnifier = magnifiers[displayID] else { return nil }
+        if isPreview {
+            guard let width = previewFrames[displayID]?.width ?? restSizes[displayID]?.width else { return nil }
+            return (restSizes[displayID]?.width ?? width, width, magnifier)
+        }
+        guard let panel = panels[displayID] else { return nil }
+        return (restSizes[displayID]?.width ?? panel.frame.width, panel.frame.width, magnifier)
+    }
+
+    private func displayedFrame(
+        of rest: CGRect, icon: Bool, geometry: (restWidth: CGFloat, panelWidth: CGFloat, magnifier: SpaceDockMagnifier)
+    ) -> CGRect {
+        guard let magnification = geometry.magnifier.magnification else {
+            return rest.offsetBy(dx: (geometry.panelWidth - geometry.restWidth) / 2, dy: 0)
+        }
+        let state = geometry.magnifier.frame
+        return icon
+            ? magnification.grownFrame(of: rest, restWidth: geometry.restWidth, panelWidth: geometry.panelWidth, pointer: state.pointer, amount: state.amount)
+            : magnification.stretchedFrame(of: rest, restWidth: geometry.restWidth, panelWidth: geometry.panelWidth, pointer: state.pointer, amount: state.amount)
+    }
+
+    /// The icons where they are drawn, grown or not.
+    func displayedGlyphFrames(displayID: String) -> [SpaceBarGlyphKey: CGRect] {
+        guard let geometry = displayedGeometry(displayID: displayID) else { return glyphFrames[displayID] ?? [:] }
+        return (glyphFrames[displayID] ?? [:]).mapValues { displayedFrame(of: $0, icon: true, geometry: geometry) }
+    }
+
+    func displayedSegmentFrames(displayID: String) -> [UInt64: CGRect] {
+        guard let geometry = displayedGeometry(displayID: displayID) else { return segmentFrames[displayID] ?? [:] }
+        return (segmentFrames[displayID] ?? [:]).mapValues { displayedFrame(of: $0, icon: false, geometry: geometry) }
+    }
+
+    /// The pill, stretched like the plates.
+    func displayedPillFrame(displayID: String) -> CGRect {
+        guard let geometry = displayedGeometry(displayID: displayID), let size = restSizes[displayID] else {
+            return CGRect(origin: .zero, size: restSizes[displayID] ?? panels[displayID]?.frame.size ?? .zero)
+        }
+        return displayedFrame(of: CGRect(origin: .zero, size: size), icon: false, geometry: geometry)
     }
 
     private func restSize(of panel: NSPanel, displayID: String) -> CGSize {
@@ -4409,6 +4485,11 @@ final class SpaceBarController: ObservableObject {
             panel.hasShadow = shadow
             panel.invalidateShadow()
         }
+    }
+
+    /// The shared gate holds periodic work back while any dock is magnified or fading out.
+    private func updateHoverActivity() {
+        hoverActivity.setHovering(magnifiers.values.contains { $0.isActive })
     }
 
     private func collapseMagnifiers() {
@@ -4436,38 +4517,72 @@ final class SpaceBarController: ObservableObject {
     /// The pointer moved over the dock's panel, or left it. The icons are held still during a drag
     /// and while a menu is open.
     func pointerMoved(displayID: String) {
-        guard let panel = panels[displayID], let magnifier = magnifiers[displayID] else { return }
+        guard let magnifier = magnifiers[displayID] else { return }
+        if isPreview {
+            // The preview has no panel: its view stands in for it
+            guard let frame = magnifier.hostScreenFrame else { return }
+            pointerMoved(displayID: displayID, mouse: NSEvent.mouseLocation, dockFrame: frame)
+            return
+        }
+        guard let panel = panels[displayID] else { return }
         guard magnification.isOn, !isPaused, panel.isVisible, !panel.ignoresMouseEvents, panel.alphaValue > 0.01 else {
             magnifier.collapseNow()
             return
         }
         guard activeGlyphDrag == nil, !isShowingMenu else { return }
-        let mouse = NSEvent.mouseLocation
-        let frame = panel.frame
+        pointerMoved(displayID: displayID, mouse: NSEvent.mouseLocation, dockFrame: panel.frame)
+    }
+
+    /// The pointer at `mouse` (screen coordinates), over a dock whose panel, or its stand-in, is
+    /// `frame`. Where the magnification starts, moves and stops.
+    func pointerMoved(displayID: String, mouse: CGPoint, dockFrame frame: CGRect) {
+        guard let magnifier = magnifiers[displayID] else { return }
+        if isPreview {
+            previewFrames[displayID] = frame
+            guard magnification.isOn else {
+                magnifier.collapseNow()
+                return
+            }
+        }
         if !magnifier.isActive {
-            guard frame.contains(mouse), magnifier.canBegin, !isMovingWindow,
+            // A dock's panel is the pill at rest; a preview's stand-in is larger, so the pill is looked for in it
+            let onPill = isPreview
+                ? restSizes[displayID].map {
+                    CGRect(x: frame.minX + (frame.width - $0.width) / 2, y: frame.maxY - $0.height, width: $0.width, height: $0.height)
+                        .contains(mouse)
+                } ?? false
+                : frame.contains(mouse)
+            guard onPill, magnifier.canBegin, !isMovingWindow,
                   let frames = glyphFrames[displayID], !frames.isEmpty,
+                  let restWidth = restSizes[displayID]?.width,
                   Set(frames.keys) == visibleGlyphKeys(displayID: displayID) else { return }
             // The panel is the pill now, so the icons' frames are at rest
-            let pairs = frames.map { (key: $0.key, center: $0.value.midX - frame.width / 2) }
+            let pairs = frames.map { (key: $0.key, center: $0.value.midX - restWidth / 2) }
             let iconSize = iconSize(displayID: displayID)
             magnifier.begin(
                 keys: pairs.map(\.key),
                 restCenters: pairs.map(\.center),
+                restWidth: restWidth,
                 iconSize: iconSize,
                 pitch: iconSize + SpaceDockMagnification.cellGap,
                 maxScale: magnification.maxScale,
                 pointer: mouse.x - frame.midX
             )
+            hoverActivity.notePointerMovement()
             return
         }
         // In the dock view's coordinates: origin top left of the panel
         let point = CGPoint(x: mouse.x - frame.minX, y: frame.maxY - mouse.y)
-        let pill = pillFrames[displayID] ?? CGRect(origin: .zero, size: frame.size)
-        let icons = Array((glyphFrames[displayID] ?? [:]).values)
-        if SpaceDockMagnification.keepsMagnification(at: point, pill: pill, icons: icons) {
+        let pill = displayedPillFrame(displayID: displayID)
+        let keeps = pill.contains(point)
+            || SpaceDockMagnification.keepsMagnification(
+                at: point, pill: pill, icons: Array(displayedGlyphFrames(displayID: displayID).values)
+            )
+        if keeps {
+            // Only the position is stored; the next display frame moves the dock towards it
             magnifier.move(to: mouse.x - frame.midX)
             magnifier.fadeIn()
+            hoverActivity.notePointerMovement()
         } else {
             magnifier.fadeOut()
         }
@@ -4488,6 +4603,12 @@ final class SpaceBarController: ObservableObject {
     }
 
     func updateSize(_ size: CGSize, for displayID: String) {
+        geometryReportCount += 1
+        if isPreview, size.width > 1, size.height > 1 {
+            // No panel to place: the size is all a preview needs
+            restSizes[displayID] = size
+            return
+        }
         guard size.width > 1, size.height > 1, let panel = panels[displayID] else { return }
         restSizes[displayID] = size
         guard let screen = screen(forDisplayID: displayID) else { return }
@@ -5663,11 +5784,25 @@ final class SpaceBarController: ObservableObject {
         return (occupancy, collected.pids, collected.frames.sorted { $0.minX < $1.minX })
     }
 
+    private static let refreshPollName = "space-dock-refresh"
+
+    /// The once-a-second tick. A refresh can take 30 ms, which drops frames of the hover animation, so
+    /// while a dock is magnified the tick only makes sure a missed exit still collapses it. The refresh
+    /// is made up the moment the dock is at rest, and never held back more than a few seconds.
+    private func pollTick() {
+        if hoverActivity.deferPoll(Self.refreshPollName) {
+            validateMagnifiers()
+            return
+        }
+        refresh()
+    }
+
     private func updateTimer() {
         if isEnabled, timer == nil {
+            hoverActivity.onCatchUp(Self.refreshPollName) { [weak self] in self?.refresh() }
             timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
                 guard let controller = self else { return }
-                Task { @MainActor in controller.refresh() }
+                Task { @MainActor in controller.pollTick() }
             }
         } else if !isEnabled {
             timer?.invalidate()
@@ -6190,7 +6325,6 @@ final class SpaceBarController: ObservableObject {
             magnifiers[displayID] = nil
             restSizes[displayID] = nil
             restFrames[displayID] = nil
-            pillFrames[displayID] = nil
         }
         for displayID in screensByDisplay.keys where !seen.contains(displayID) {
             screensByDisplay[displayID] = nil
