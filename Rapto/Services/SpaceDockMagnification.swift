@@ -1,0 +1,212 @@
+//
+//  SpaceDockMagnification.swift
+//  Rapto
+//
+//  The arithmetic of the Space Dock's hover magnification and its size settings. Pure value
+//  types, so the geometry can be tested without a window.
+//
+
+import CoreGraphics
+
+/// How far the app icons grow under the pointer. Stored under `spaceBarMagnification`.
+nonisolated enum SpaceDockMagnificationLevel: String, CaseIterable, Identifiable, Sendable {
+    case off
+    case small
+    case medium
+    case large
+
+    static let `default`: SpaceDockMagnificationLevel = .medium
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .off: return "Off"
+        case .small: return "Small"
+        case .medium: return "Medium"
+        case .large: return "Large"
+        }
+    }
+
+    /// The scale of the icon right under the pointer.
+    var maxScale: CGFloat {
+        switch self {
+        case .off: return 1
+        case .small: return 1.5
+        case .medium: return 2
+        case .large: return 2.5
+        }
+    }
+
+    var isOn: Bool { self != .off }
+
+    /// An unknown stored value falls back to the default.
+    init(storedValue: String?) {
+        self = storedValue.flatMap(Self.init(rawValue:)) ?? .default
+    }
+}
+
+/// The size of the icons in the dock. Stored under `spaceBarSize`.
+nonisolated enum SpaceDockSize: String, CaseIterable, Identifiable, Sendable {
+    case small
+    case medium
+    case large
+
+    static let `default`: SpaceDockSize = .medium
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .small: return "Small"
+        case .medium: return "Medium"
+        case .large: return "Large"
+        }
+    }
+
+    /// Height of the pill around the icons, beyond the icon itself.
+    static let chromeHeight: CGFloat = 6
+
+    /// Medium follows the menu bar's own icons: 16 pt in a 24 pt bar, up to 20 pt in taller ones.
+    /// Small and Large scale that, and the pill never grows taller than the menu bar.
+    func iconSize(menuBarHeight: CGFloat) -> CGFloat {
+        let medium = min(max((menuBarHeight * 0.6).rounded(), 16), 20)
+        switch self {
+        case .medium:
+            return medium
+        case .small:
+            return max(12, (medium * 0.8).rounded())
+        case .large:
+            let fitting = max(medium, menuBarHeight - Self.chromeHeight)
+            return min((medium * 1.25).rounded(), fitting)
+        }
+    }
+
+    init(storedValue: String?) {
+        self = storedValue.flatMap(Self.init(rawValue:)) ?? .default
+    }
+}
+
+/// Icon scales and the shift of the pill while the pointer moves over the dock. All x values are
+/// relative to the centre of the pill at rest.
+///
+/// Each icon owns a cell one `pitch` wide. Under magnification the cell grows by
+/// `extraWidth(of:)`, spreading its neighbours apart. The pill grows by `totalExtra` and is
+/// shifted by `pillOffset`, which keeps the point under the pointer where it was: nothing
+/// slides beneath the pointer while it moves.
+nonisolated struct SpaceDockMagnification: Equatable, Sendable {
+    /// Centres of the icon cells at rest, ascending.
+    let restCenters: [CGFloat]
+    let iconSize: CGFloat
+    /// Width of a cell at rest: the icon and the gap to the next one.
+    let pitch: CGFloat
+    /// Scale of the icon right under the pointer.
+    let maxScale: CGFloat
+
+    /// Icons farther than this from the pointer keep their size: about two and a half cells.
+    var radius: CGFloat { pitch * 2.5 }
+
+    init(restCenters: [CGFloat], iconSize: CGFloat, pitch: CGFloat, maxScale: CGFloat) {
+        self.restCenters = restCenters
+        self.iconSize = iconSize
+        self.pitch = max(pitch, 1)
+        self.maxScale = max(maxScale, 1)
+    }
+
+    /// Scale of icon `index` for a pointer at `pointer`; `amount` fades the effect in (0...1).
+    func scale(at index: Int, pointer: CGFloat, amount: CGFloat) -> CGFloat {
+        guard restCenters.indices.contains(index) else { return 1 }
+        let distance = abs(pointer - restCenters[index])
+        guard distance < radius else { return 1 }
+        let falloff = cos(CGFloat.pi / 2 * distance / radius)
+        return 1 + min(max(amount, 0), 1) * (maxScale - 1) * falloff * falloff
+    }
+
+    func scales(pointer: CGFloat, amount: CGFloat) -> [CGFloat] {
+        restCenters.indices.map { scale(at: $0, pointer: pointer, amount: amount) }
+    }
+
+    /// How much wider the cell of icon `index` is than at rest.
+    func extraWidth(at index: Int, pointer: CGFloat, amount: CGFloat) -> CGFloat {
+        iconSize * (scale(at: index, pointer: pointer, amount: amount) - 1)
+    }
+
+    /// How much wider the whole pill is than at rest.
+    func totalExtra(pointer: CGFloat, amount: CGFloat) -> CGFloat {
+        restCenters.indices.reduce(0) { $0 + extraWidth(at: $1, pointer: pointer, amount: amount) }
+    }
+
+    /// The part of the extra width that lies left of the rest position `x`: a cell contributes its
+    /// extra in proportion to how much of it is left of `x`.
+    func extraLeft(of x: CGFloat, pointer: CGFloat, amount: CGFloat) -> CGFloat {
+        var sum: CGFloat = 0
+        for index in restCenters.indices {
+            let cellMinX = restCenters[index] - pitch / 2
+            let share = min(max((x - cellMinX) / pitch, 0), 1)
+            if share > 0 {
+                sum += extraWidth(at: index, pointer: pointer, amount: amount) * share
+            }
+        }
+        return sum
+    }
+
+    /// Horizontal shift of the pill from where a pill of its grown width would be centred. The
+    /// pill is laid out centred in the panel, then moved by this much.
+    func pillOffset(pointer: CGFloat, amount: CGFloat) -> CGFloat {
+        totalExtra(pointer: pointer, amount: amount) / 2 - extraLeft(of: pointer, pointer: pointer, amount: amount)
+    }
+
+    /// Where the point at rest position `x` sits once the dock is magnified, relative to the centre
+    /// of the (shifted) panel.
+    func displaced(_ x: CGFloat, pointer: CGFloat, amount: CGFloat) -> CGFloat {
+        x + extraLeft(of: x, pointer: pointer, amount: amount) - extraLeft(of: pointer, pointer: pointer, amount: amount)
+    }
+
+    /// The icon the pointer is closest to.
+    func nearestIndex(to pointer: CGFloat) -> Int? {
+        restCenters.indices.min { abs(restCenters[$0] - pointer) < abs(restCenters[$1] - pointer) }
+    }
+
+    /// The most the pill can grow, for any pointer position: bounds the room a panel must reserve.
+    func maximumExtra(amount: CGFloat = 1) -> CGFloat {
+        guard let first = restCenters.first, let last = restCenters.last else { return 0 }
+        var best: CGFloat = 0
+        var pointer = first - radius
+        while pointer <= last + radius {
+            best = max(best, totalExtra(pointer: pointer, amount: amount))
+            pointer += 1
+        }
+        return best
+    }
+
+    // MARK: Panel room
+
+    /// Points added on each side of the panel while it is magnified; even, so the pill stays put.
+    static let horizontalRoom: CGFloat = 100
+    /// Room for the Dock-style name label under the largest icon.
+    static let labelHeight: CGFloat = 22
+
+    /// Points added below the panel for the icons growing downward and the name label.
+    static func verticalRoom(iconSize: CGFloat, maxScale: CGFloat) -> CGFloat {
+        (iconSize * (maxScale - 1)).rounded(.up) + labelHeight + 6
+    }
+
+    /// The panel while the pointer is on the dock: wider on both sides and taller downward. The top
+    /// edge, and with it the pill, stays exactly where it is.
+    static func expandedFrame(rest: CGRect, horizontal: CGFloat, below: CGFloat) -> CGRect {
+        CGRect(x: rest.minX - horizontal, y: rest.minY - below, width: rest.width + 2 * horizontal, height: rest.height + below)
+    }
+
+    /// The pointer keeps the magnification while it is over the pill or over an icon, grown or not.
+    static func keepsMagnification(at point: CGPoint, pill: CGRect, icons: [CGRect]) -> Bool {
+        pill.contains(point) || icons.contains { $0.contains(point) }
+    }
+
+    // MARK: Animation
+
+    /// Ease-in-out for the fade of `amount` between 0 and 1.
+    static func eased(_ progress: CGFloat) -> CGFloat {
+        let t = min(max(progress, 0), 1)
+        return t * t * (3 - 2 * t)
+    }
+}
