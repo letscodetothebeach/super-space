@@ -4133,7 +4133,6 @@ final class SpaceBarController: ObservableObject {
         glyphFrames[displayID] = frames
     }
 
-
     nonisolated static func hitGlyphPID(
         at point: CGPoint,
         in spaceID: UInt64,
@@ -4468,7 +4467,6 @@ final class SpaceBarController: ObservableObject {
         magnifiers[displayID] = magnifier
         return magnifier
     }
-
 
 
     // MARK: Where the dock is drawn

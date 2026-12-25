@@ -1127,10 +1127,8 @@ class AppState: ObservableObject {
     @Published var spaceBarMagnificationScale: Double = Double(SpaceDockMagnificationScale.default) {
         didSet {
             let scale = SpaceDockMagnificationScale.normalized(spaceBarMagnificationScale)
-            if Double(scale) != spaceBarMagnificationScale {
-                spaceBarMagnificationScale = Double(scale)
-                return
-            }
+            // Setting it here does not run this observer again, so go on and store the value in range
+            if Double(scale) != spaceBarMagnificationScale { spaceBarMagnificationScale = Double(scale) }
             guard spaceBarMagnificationScale != oldValue else { return }
             if startsServices {
                 UserDefaults.standard.set(spaceBarMagnificationScale, forKey: SpaceDockMagnificationScale.storageKey)
