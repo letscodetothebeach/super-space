@@ -43,6 +43,11 @@ launch). Do not "finish" the rename there.
   after it; the decisions are pure types in `Services/` (`DisplaySettling`, `WindowRescue`,
   `DisplayPlacementMemory`, `DisplayGeometry`). While `isDisplayChangeInProgress` is true no frame is
   written and no layout or Tile memory saved.
+  Space Dock hover magnification: the geometry is the pure `SpaceDockMagnification` (and the
+  `SpaceDockSize` / `SpaceDockMagnificationLevel` settings values) in `Services/`; the state and
+  animation of one dock is `SpaceDockMagnifier`, driven by `SpaceBarController.pointerMoved`. The
+  panel is exactly the pill at rest and larger only while the pointer is on it, so crowding,
+  hints and hover rules use the rest size and frame.
   `HotkeyManager` handles Carbon events. `DirectionalHotkeys` manages registrations
   for focus, move and swap actions.
 - `RaptoTests/`: unit tests with Swift Testing (`import Testing`, `@Test`), not XCTest.

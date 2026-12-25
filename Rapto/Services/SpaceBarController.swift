@@ -4077,6 +4077,11 @@ final class SpaceBarController: ObservableObject {
     fileprivate func showMenu(for event: NSEvent, in view: NSView, displayID: String) {
         let point = view.convert(event.locationInWindow, from: nil)
         let swiftUIPoint = view.isFlipped ? point : CGPoint(x: point.x, y: view.bounds.height - point.y)
+        // The panel is larger than the dock while magnified: right-clicking its transparent part does nothing
+        if let pill = pillFrames[displayID],
+           !SpaceDockMagnification.keepsMagnification(
+               at: swiftUIPoint, pill: pill.insetBy(dx: -1, dy: -1), icons: Array((glyphFrames[displayID] ?? [:]).values)
+           ) { return }
         guard let spaceID = spaceID(atX: point.x, displayID: displayID),
               let space = displays.first(where: { $0.id == displayID })?.spaces.first(where: { $0.id == spaceID }),
               !space.isFullScreen else { return }
@@ -4093,6 +4098,7 @@ final class SpaceBarController: ObservableObject {
         NSMenu.popUpContextMenu(menu, with: event, for: view)
         isShowingMenu = false
         handlePointer(NSEvent.mouseLocation)
+        pointerMoved(displayID: displayID)
     }
 
     private func distance(_ x: CGFloat, to frame: CGRect) -> CGFloat {
@@ -5183,7 +5189,8 @@ final class SpaceBarController: ObservableObject {
     private func pointer(_ mouse: NSPoint, keeps panel: NSPanel, on screen: NSScreen, displayID: String) -> Bool {
         if hoverZone(on: screen, displayID: displayID).contains(mouse) { return true }
         // The gap between the notch/menu bar and the pill must not close it.
-        return revealed.contains(displayID) && panel.frame.insetBy(dx: -12, dy: -12).contains(mouse)
+        return revealed.contains(displayID)
+            && (restFrames[displayID] ?? panel.frame).insetBy(dx: -12, dy: -12).contains(mouse)
     }
 
     /// Presentation action for a Desktops Bar panel during periodic layout refreshes.

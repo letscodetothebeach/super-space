@@ -326,6 +326,7 @@ struct SpaceBarView: View {
                     Text(glyph.count > 9 ? "9+" : "\(glyph.count)")
                         .font(.system(size: 9 * badgeScale, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
+                        .fixedSize()
                         .padding(.horizontal, 3 * badgeScale)
                         .padding(.vertical, 0.5)
                         .background(Capsule().fill(Color.black.opacity(0.82)))
