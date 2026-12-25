@@ -44,10 +44,15 @@ launch). Do not "finish" the rename there.
   `DisplayPlacementMemory`, `DisplayGeometry`). While `isDisplayChangeInProgress` is true no frame is
   written and no layout or Tile memory saved.
   Space Dock hover magnification: the geometry is the pure `SpaceDockMagnification` (and the
-  `SpaceDockSize` / `SpaceDockMagnificationLevel` settings values) in `Services/`; the state and
-  animation of one dock is `SpaceDockMagnifier`, driven by `SpaceBarController.pointerMoved`. The
-  panel is exactly the pill at rest and larger only while the pointer is on it, so crowding,
-  hints and hover rules use the rest size and frame.
+  `SpaceDockSize` / `SpaceDockMagnificationScale` settings values) in `Services/`, the motion is the pure
+  `SpaceDockHoverAnimator`, and the state of one dock is `SpaceDockMagnifier`, which a display link bound to the
+  dock's view advances once per frame while something moves; `SpaceBarController.pointerMoved` only stores the
+  pointer. The dock view lays itself out once and moves by transforms (nothing may be reported or laid out during
+  a hover); app icons are bitmaps made once (`SpaceDockIconSet`). Hit frames are worked out from the frames at
+  rest (`displayedGlyphFrames`). The panel is exactly the pill at rest and larger only while the pointer is on
+  it, so crowding, hints and hover rules use the rest size and frame. Periodic main-thread polls ask
+  `DockHoverActivity` first and wait while a dock is magnified. The Space Dock Settings page and its preview
+  (a `SpaceBarController(isPreview: true)` with no panel) are in `Views/Settings/SpaceDockSettingsView.swift`.
   `HotkeyManager` handles Carbon events. `DirectionalHotkeys` manages registrations
   for focus, move and swap actions.
 - `RaptoTests/`: unit tests with Swift Testing (`import Testing`, `@Test`), not XCTest.

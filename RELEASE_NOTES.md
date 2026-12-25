@@ -3,14 +3,15 @@
 ## Version 6.13
 
 ### New
-- The Space Dock grows like the Apple Dock: point at an app and its icon swells, its neighbours swell a little less and move aside, and its name appears underneath. Choose Off, Small, Medium or Large in Settings > General.
-- Settings > General > Space Dock now has Visibility, Size, Magnification and Apps on Other Desktops, which can show just the number for desktops you are not on.
+- The Space Dock grows like the Apple Dock: point at an app and its icon swells, its neighbours swell a little less and move aside, and its name appears underneath. A slider in Settings sets how much, from Off to 3x.
+- The Space Dock has its own page in Settings, right after General. It shows a live preview you can point at, and has Show and Visibility, Style, Size and Magnification, and Apps on Other Desktops, which can show just the number for desktops you are not on. Right-click the dock and choose Space Dock Settings to go straight there.
 - Option+G sends the active window to the other display, and pressing it again brings the window back. With more than two displays it goes to the next one. You can change the key in Settings.
 - Settings has a Stack Bar section: turn the icon bar of a stacked window on or off, pin it to the corners or the middle of any of the four edges, pick its size and its Liquid Glass look, and let it shrink to a thin bar that opens the moment you point at it or press Option+Tab. A live preview shows your choices.
 - You can now check how windows are arranged across your displays with a single command in Terminal.
 - You can now choose a display and desktop for mode and layout changes in Terminal. If you switch desktops first, Rapto skips the change.
 
 ### Improvements
+- The Space Dock moves smoothly when you point at it and no longer stutters while Rapto checks your windows in the background.
 - The Space Dock stays in the menu bar whenever there is room between the app menus and the status icons, even on a wide display where the icons reach past the middle. The "1 ^" tab is gone.
 - The Space Dock has a calmer look: the current desktop is a soft plate with a bold number instead of a blue outline, and the plus button only shows its outline when you point at it.
 - The Space Dock dims the desktops you are not on, so the current one stands out. Point at a desktop to see it at full strength.
