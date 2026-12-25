@@ -602,8 +602,6 @@ final class SpaceBarController: ObservableObject {
     }
     /// Displays whose pill grew too wide for the center of the menu bar and stepped below it on hover.
     @Published private(set) var crowdedDisplays = Set<String>()
-    /// Displays whose compact Auto-Hide indicator had to fall back below the menu bar (menu bar packed edge-to-edge).
-    @Published private(set) var indicatorBelowMenuBar = Set<String>()
     /// Last measured width occupied by left app menus and right status icons in the menu bar.
     private var measuredMenuBarOccupancy: MenuBarOccupancy?
     /// PIDs observed to own right-side menu bar status items (`AXExtrasMenuBar`), for fast (~5 ms) refreshes.
@@ -742,9 +740,6 @@ final class SpaceBarController: ObservableObject {
     }()
 
     private var panels: [String: NSPanel] = [:]
-    /// Compact menu-bar hover badge shown on non-notched displays while the full bar is auto-hidden.
-    private var indicatorPanels: [String: NSPanel] = [:]
-    private var indicatorSizes: [String: CGSize] = [:]
     /// Screen of each display with a pill, kept from the last layout for the pointer handler
     private var screensByDisplay: [String: NSScreen] = [:]
     private var observers: [NSObjectProtocol] = []
@@ -4351,7 +4346,6 @@ final class SpaceBarController: ObservableObject {
             }
             panel.hasShadow = look(displayID: displayID) == .dark
             panel.invalidateShadow()
-            layoutIndicator(for: displayID, on: screen)
             place(panel, on: screen, size: size, displayID: displayID)
             applyPresentation(to: panel, displayID: displayID, on: screen)
             updatePointerTracking(needed: needsPointerTracking())
@@ -4361,22 +4355,6 @@ final class SpaceBarController: ObservableObject {
         } else {
             place(panel, on: screen, size: size, displayID: displayID)
         }
-    }
-
-    func updateIndicatorSize(_ size: CGSize, for displayID: String) {
-        guard size.width > 1, size.height > 1 else { return }
-        indicatorSizes[displayID] = size
-        guard let screen = screensByDisplay[displayID] ?? screen(forDisplayID: displayID) else { return }
-        layoutIndicator(for: displayID, on: screen)
-        if let panel = panels[displayID] {
-            place(panel, on: screen, size: panel.frame.size, displayID: displayID)
-        }
-    }
-
-    func revealFromIndicator(_ displayID: String) {
-        guard let screen = screensByDisplay[displayID] ?? screen(forDisplayID: displayID),
-              isHoverOnly(screen, displayID: displayID) else { return }
-        reveal(displayID)
     }
 
     // MARK: - Refresh
@@ -4859,8 +4837,22 @@ final class SpaceBarController: ObservableObject {
         return MenuBarOccupancy(leftWidth: leftWidth, rightWidth: rightWidth)
     }
 
-    /// Whether a Desktops Bar of `panelWidth` is too wide to sit comfortably in the center of a
-    /// `screenWidth`-wide menu bar without overlapping app menus or status bar icons.
+    /// The stretch of the menu bar (absolute x) between the app menus and the status icons, with
+    /// `menuBarEdgeMargin` kept clear on both sides. Nil without a measurement or when nothing is free.
+    nonisolated static func freeMenuBarStretch(
+        screenFrame: CGRect,
+        occupancy: MenuBarOccupancy?
+    ) -> ClosedRange<CGFloat>? {
+        guard let occupancy else { return nil }
+        let freeMinX = screenFrame.minX + occupancy.leftWidth + menuBarEdgeMargin
+        let freeMaxX = screenFrame.maxX - occupancy.rightWidth - menuBarEdgeMargin
+        guard freeMaxX > freeMinX else { return nil }
+        return freeMinX...freeMaxX
+    }
+
+    /// Whether a Space Dock of `panelWidth` does not fit the menu bar. With a measurement it fits when
+    /// the free stretch between the app menus and the status icons is at least as wide as the dock,
+    /// wherever that stretch lies. Without one, a fixed share of the screen width stands in.
     nonisolated static func isCrowdedInMenuBar(
         panelWidth: CGFloat,
         screenWidth: CGFloat,
@@ -4870,9 +4862,7 @@ final class SpaceBarController: ObservableObject {
         guard panelWidth > 1, screenWidth > 0 else { return false }
         let maxInlineWidth: CGFloat
         if let occupancy {
-            let leftSafeHalf = screenWidth / 2 - occupancy.leftWidth - menuBarEdgeMargin
-            let rightSafeHalf = screenWidth / 2 - occupancy.rightWidth - menuBarEdgeMargin
-            maxInlineWidth = max(0, min(leftSafeHalf, rightSafeHalf) * 2)
+            maxInlineWidth = max(0, screenWidth - occupancy.leftWidth - occupancy.rightWidth - menuBarEdgeMargin * 2)
         } else {
             maxInlineWidth = max(0, min(screenWidth - reservedMenuBarSidesWidth, screenWidth * 0.5))
         }
@@ -4914,100 +4904,20 @@ final class SpaceBarController: ObservableObject {
         }
     }
 
-    /// Placement result for the compact Auto-Hide badge in (or, if packed edge-to-edge, below) the menu bar.
-    nonisolated struct IndicatorPlacement: Equatable, Sendable {
-        let frame: CGRect
-        let belowMenuBar: Bool
-    }
-
-    /// Whether a display should show the compact menu-bar hover badge (non-notched, non-fullscreen,
-    /// hover-only displays where there is no physical notch to point at).
-    nonisolated static func shouldShowIndicator(
-        isHoverOnly: Bool,
-        hasNotch: Bool,
-        isFullscreen: Bool
-    ) -> Bool {
-        isHoverOnly && !hasNotch && !isFullscreen
-    }
-
-    /// Computes the compact Auto-Hide badge frame inside the menu bar (centered when room exists,
-    /// or shifted into the free gap between app menus and right-side status icons), falling back
-    /// just below the menu bar only when the menu bar has no free horizontal gap wide enough.
-    nonisolated static func indicatorPlacement(
-        size: CGSize,
-        screenFrame: CGRect,
-        visibleFrame: CGRect,
-        occupancy: MenuBarOccupancy?
-    ) -> IndicatorPlacement {
-        let width = (max(size.width, 32) - 0.001).rounded(.up)
-        let height = (max(size.height, 18) - 0.001).rounded(.up)
-        let menuBar = screenFrame.maxY - visibleFrame.maxY
-        let idealX = (screenFrame.midX - width / 2).rounded()
-
-        var x = idealX
-        var belowMenuBar = false
-        if let occupancy {
-            let freeMinX = screenFrame.minX + occupancy.leftWidth + menuBarEdgeMargin
-            let freeMaxX = screenFrame.maxX - occupancy.rightWidth - menuBarEdgeMargin
-            if freeMaxX - freeMinX >= width {
-                x = min(max(idealX, freeMinX.rounded(.up)), (freeMaxX - width).rounded(.down))
-            } else {
-                belowMenuBar = true
-            }
-        }
-
-        let y: CGFloat
-        if belowMenuBar {
-            y = (visibleFrame.maxY - height - 2).rounded()
-        } else {
-            y = (screenFrame.maxY - menuBar + (menuBar - height) / 2).rounded()
-        }
-        return IndicatorPlacement(
-            frame: CGRect(x: x, y: y, width: width, height: height),
-            belowMenuBar: belowMenuBar
-        )
-    }
-
-    /// Hover trigger for a display with a compact badge: covers the entire measured free stretch
-    /// of the menu bar between left app menus and right status icons (with `menuBarEdgeMargin`
-    /// clearance on both sides so menus and icons never trigger it). Falls back to a tight band
-    /// around the badge when the menu bar is packed edge-to-edge (`belowMenuBar == true`).
-    nonisolated static func indicatorHoverZone(
-        indicatorFrame: CGRect,
+    /// Hover trigger for an auto-hidden dock on a screen without a notch: the whole measured free
+    /// stretch of the menu bar between the app menus and the status icons, so the pointer never
+    /// reaches the dock from over a menu or an icon. Nil when nothing is free or nothing is measured.
+    nonisolated static func freeStretchHoverZone(
         screenFrame: CGRect,
         menuBarHeight: CGFloat,
-        belowMenuBar: Bool,
-        occupancy: MenuBarOccupancy? = nil
-    ) -> CGRect {
-        if belowMenuBar {
-            let padX: CGFloat = 8
-            let minX = max(screenFrame.minX, indicatorFrame.minX - padX)
-            let maxX = min(screenFrame.maxX, indicatorFrame.maxX + padX)
-            let minY = indicatorFrame.minY - 4
-            return CGRect(x: minX, y: minY, width: maxX - minX, height: screenFrame.maxY + 1 - minY)
-        }
-
-        let minX: CGFloat
-        let maxX: CGFloat
-        if let occupancy {
-            let freeMinX = screenFrame.minX + occupancy.leftWidth + menuBarEdgeMargin
-            let freeMaxX = screenFrame.maxX - occupancy.rightWidth - menuBarEdgeMargin
-            if freeMaxX > freeMinX {
-                minX = min(freeMinX, indicatorFrame.minX)
-                maxX = max(freeMaxX, indicatorFrame.maxX)
-            } else {
-                minX = max(screenFrame.minX, indicatorFrame.minX - 8)
-                maxX = min(screenFrame.maxX, indicatorFrame.maxX + 8)
-            }
-        } else {
-            let fallbackWidth = min(200, max(120, screenFrame.width * 0.25))
-            minX = max(screenFrame.minX, min(indicatorFrame.minX - 8, indicatorFrame.midX - fallbackWidth / 2))
-            maxX = min(screenFrame.maxX, max(indicatorFrame.maxX + 8, indicatorFrame.midX + fallbackWidth / 2))
-        }
+        occupancy: MenuBarOccupancy?
+    ) -> CGRect? {
+        guard let stretch = freeMenuBarStretch(screenFrame: screenFrame, occupancy: occupancy) else { return nil }
+        // One point taller: at the very top edge the pointer sits on maxY, which a rect does not contain.
         return CGRect(
-            x: minX,
+            x: stretch.lowerBound,
             y: screenFrame.maxY - menuBarHeight,
-            width: maxX - minX,
+            width: stretch.upperBound - stretch.lowerBound,
             height: menuBarHeight + 1
         )
     }
@@ -5068,19 +4978,14 @@ final class SpaceBarController: ObservableObject {
         screen.safeAreaInsets.top > 0
     }
 
-    /// The pointer opens the pill here: the notch, the visible menu-bar badge, or a narrow center strip.
+    /// The pointer opens the pill here: the notch, the free stretch of the menu bar, or a narrow center strip.
     private func hoverZone(on screen: NSScreen, displayID: String) -> CGRect {
         let menuBar = max(menuBarHeight(of: screen), screen.safeAreaInsets.top, NSStatusBar.system.thickness)
         if !hasNotch(screen),
-           let indicator = indicatorPanels[displayID],
-           indicator.isVisible {
-            return Self.indicatorHoverZone(
-                indicatorFrame: indicator.frame,
-                screenFrame: screen.frame,
-                menuBarHeight: menuBar,
-                belowMenuBar: indicatorBelowMenuBar.contains(displayID),
-                occupancy: measuredMenuBarOccupancy
-            )
+           let zone = Self.freeStretchHoverZone(
+               screenFrame: screen.frame, menuBarHeight: menuBar, occupancy: measuredMenuBarOccupancy
+           ) {
+            return zone
         }
         let notchWidth: CGFloat?
         if hasNotch(screen), let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
@@ -5165,7 +5070,6 @@ final class SpaceBarController: ObservableObject {
         cancelHoverAnimations(for: displayID)
         guard !revealed.contains(displayID), let panel = panels[displayID] else { return }
         revealed.insert(displayID)
-        updateIndicatorVisibility(for: displayID)
         refresh()
         panel.ignoresMouseEvents = false
         NSAnimationContext.runAnimationGroup { context in
@@ -5183,7 +5087,6 @@ final class SpaceBarController: ObservableObject {
             guard let panel = self.panels[displayID], let screen = self.screen(forDisplayID: displayID) else { return }
             guard self.isHoverOnly(screen, displayID: displayID) else {
                 self.revealed.remove(displayID)
-                self.updateIndicatorVisibility(for: displayID)
                 return
             }
             let keep = self.isShowingMenu || self.isMovingWindow || self.isAddingDesktop || self.activeGlyphDrag != nil
@@ -5204,7 +5107,6 @@ final class SpaceBarController: ObservableObject {
                 Task { @MainActor [weak self] in
                     guard let self, self.hideAnimationTokens[displayID] == token else { return }
                     self.hidingDisplays.remove(displayID)
-                    self.updateIndicatorVisibility(for: displayID)
                 }
             })
         }
@@ -5257,7 +5159,6 @@ final class SpaceBarController: ObservableObject {
     private func refresh() {
         guard isEnabled else {
             for panel in panels.values { panel.orderOut(nil) }
-            for indicator in indicatorPanels.values { indicator.orderOut(nil) }
             return
         }
         readMenuBarAppearance()
@@ -5310,9 +5211,6 @@ final class SpaceBarController: ObservableObject {
             revealed.removeAll()
             for panel in panels.values {
                 panel.orderOut(nil)
-            }
-            for indicator in indicatorPanels.values {
-                indicator.orderOut(nil)
             }
             updatePointerTracking(needed: false)
         }
@@ -5394,7 +5292,6 @@ final class SpaceBarController: ObservableObject {
                 if let occupancy = probe.occupancy, occupancy != self.measuredMenuBarOccupancy {
                     self.measuredMenuBarOccupancy = occupancy
                     self.reevaluateCrowding()
-                    self.layoutIndicatorPanels()
                 }
                 if let pendingFull = self.pendingMenuBarScan {
                     self.pendingMenuBarScan = nil
@@ -5410,7 +5307,6 @@ final class SpaceBarController: ObservableObject {
             guard window.isVisible,
                   window.level == .statusBar,
                   !panels.values.contains(where: { $0 === window }),
-                  !indicatorPanels.values.contains(where: { $0 === window }),
                   window.frame.width > 1,
                   window.frame.width < 120,
                   window.frame.height > 4,
@@ -5425,6 +5321,8 @@ final class SpaceBarController: ObservableObject {
         return rightWidth
     }
 
+    /// Re-judges every dock against the latest menu bar measurement and puts it where it now fits:
+    /// centred, shifted into the free stretch, or below the bar.
     private func reevaluateCrowding() {
         guard started, isEnabled else { return }
         var changed = false
@@ -5437,17 +5335,18 @@ final class SpaceBarController: ObservableObject {
                 wasCrowded: wasCrowded,
                 occupancy: measuredMenuBarOccupancy
             )
-            guard nowCrowded != wasCrowded else { continue }
-            changed = true
-            if nowCrowded {
-                crowdedDisplays.insert(displayID)
-            } else {
-                crowdedDisplays.remove(displayID)
+            if nowCrowded != wasCrowded {
+                changed = true
+                if nowCrowded {
+                    crowdedDisplays.insert(displayID)
+                } else {
+                    crowdedDisplays.remove(displayID)
+                }
+                panel.hasShadow = look(displayID: displayID) == .dark
+                panel.invalidateShadow()
             }
-            panel.hasShadow = look(displayID: displayID) == .dark
-            panel.invalidateShadow()
-            layoutIndicator(for: displayID, on: screen)
             place(panel, on: screen, size: panel.frame.size, displayID: displayID)
+            guard nowCrowded != wasCrowded else { continue }
             applyPresentation(to: panel, displayID: displayID, on: screen)
             if nowCrowded, presentation == .automatic, !hasNotch(screen), !fullscreenDisplays.contains(displayID) {
                 flash(displayID: displayID)
@@ -5455,15 +5354,6 @@ final class SpaceBarController: ObservableObject {
         }
         if changed {
             updatePointerTracking(needed: needsPointerTracking())
-        }
-    }
-
-    private func layoutIndicatorPanels() {
-        guard started, isEnabled else { return }
-        for (displayID, panel) in panels {
-            guard let screen = screensByDisplay[displayID] ?? screen(forDisplayID: displayID) else { continue }
-            layoutIndicator(for: displayID, on: screen)
-            place(panel, on: screen, size: panel.frame.size, displayID: displayID)
         }
     }
 
@@ -6063,7 +5953,6 @@ final class SpaceBarController: ObservableObject {
             let panel = panel(for: displayID)
             if menuBarHeight(of: screen) < 8, !fullscreenDisplays.contains(displayID) {
                 panel.orderOut(nil)
-                hideIndicator(for: displayID)
                 needsPointer = true
                 continue
             }
@@ -6090,7 +5979,6 @@ final class SpaceBarController: ObservableObject {
                 panel.hasShadow = shouldHaveShadow
                 panel.invalidateShadow()
             }
-            layoutIndicator(for: displayID, on: screen)
             let wasVisible = panel.isVisible
             place(panel, on: screen, size: panel.frame.size, displayID: displayID)
             applyPresentation(to: panel, displayID: displayID, on: screen)
@@ -6106,101 +5994,15 @@ final class SpaceBarController: ObservableObject {
             cancelHoverAnimations(for: displayID)
             revealed.remove(displayID)
             crowdedDisplays.remove(displayID)
-            indicatorBelowMenuBar.remove(displayID)
             flashUntil[displayID] = nil
             hideAnimationTokens[displayID] = nil
             panels[displayID]?.orderOut(nil)
             panels[displayID] = nil
-            indicatorPanels[displayID]?.orderOut(nil)
-            indicatorPanels[displayID] = nil
-            indicatorSizes[displayID] = nil
         }
         for displayID in screensByDisplay.keys where !seen.contains(displayID) {
             screensByDisplay[displayID] = nil
         }
         updatePointerTracking(needed: needsPointer)
-    }
-
-    private func indicatorPanel(for displayID: String) -> NSPanel {
-        if let panel = indicatorPanels[displayID] { return panel }
-        let panel = SpaceBarPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 38, height: 20),
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
-        )
-        panel.isFloatingPanel = true
-        panel.level = .statusBar
-        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false
-        panel.hidesOnDeactivate = false
-        panel.becomesKeyOnlyIfNeeded = false
-        panel.animationBehavior = .none
-        panel.isMovable = false
-        panel.titleVisibility = .hidden
-        panel.titlebarAppearsTransparent = true
-
-        let host = SpaceBarHostingView(rootView: SpaceBarIndicatorView(displayID: displayID, controller: self))
-        host.autoresizingMask = [.width, .height]
-        panel.contentView = host
-        indicatorPanels[displayID] = panel
-        return panel
-    }
-
-    private func hideIndicator(for displayID: String) {
-        indicatorBelowMenuBar.remove(displayID)
-        indicatorPanels[displayID]?.orderOut(nil)
-    }
-
-    private func updateIndicatorVisibility(for displayID: String) {
-        guard let indicator = indicatorPanels[displayID], indicator.isVisible else { return }
-        let hideForOverlap = indicatorBelowMenuBar.contains(displayID)
-            && (revealed.contains(displayID) || hidingDisplays.contains(displayID))
-        indicator.ignoresMouseEvents = hideForOverlap
-        indicator.alphaValue = hideForOverlap ? 0 : 1
-    }
-
-    private func layoutIndicator(for displayID: String, on screen: NSScreen) {
-        let shouldShow = isEnabled
-            && menuBarHeight(of: screen) >= 8
-            && Self.shouldShowIndicator(
-                isHoverOnly: isHoverOnly(screen, displayID: displayID),
-                hasNotch: hasNotch(screen),
-                isFullscreen: fullscreenDisplays.contains(displayID)
-            )
-        guard shouldShow else {
-            hideIndicator(for: displayID)
-            return
-        }
-        let indicator = indicatorPanel(for: displayID)
-        let size = indicatorSizes[displayID] ?? indicator.frame.size
-        let placement = Self.indicatorPlacement(
-            size: size,
-            screenFrame: screen.frame,
-            visibleFrame: screen.visibleFrame,
-            occupancy: measuredMenuBarOccupancy
-        )
-        if placement.belowMenuBar {
-            indicatorBelowMenuBar.insert(displayID)
-        } else {
-            indicatorBelowMenuBar.remove(displayID)
-        }
-        if indicator.hasShadow != placement.belowMenuBar {
-            indicator.hasShadow = placement.belowMenuBar
-            indicator.invalidateShadow()
-        }
-        if Self.shouldUpdatePanelFrame(current: indicator.frame, target: placement.frame) {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            indicator.setFrame(placement.frame, display: true)
-            CATransaction.commit()
-        }
-        if !indicator.isVisible {
-            indicator.orderFrontRegardless()
-        }
-        updateIndicatorVisibility(for: displayID)
     }
 
     private func panel(for displayID: String) -> NSPanel {
@@ -6235,26 +6037,27 @@ final class SpaceBarController: ObservableObject {
         return panel
     }
 
-    /// Computes an integral panel frame centered in the menu bar (or below it when notched,
-    /// auto-hidden, or crowded) without `NSRect.integral` expanding width or height by 1 pt on odd bars.
+    /// Computes an integral panel frame centered in the menu bar (or below it when notched or
+    /// auto-hidden) without `NSRect.integral` expanding width or height by 1 pt on odd bars.
+    /// Inline, a `freeStretch` the centred frame does not fit in shifts it by the smallest amount.
     nonisolated static func panelFrame(
         size: CGSize,
         screenFrame: CGRect,
         visibleFrame: CGRect,
         safeAreaTop: CGFloat,
         belowMenuBar: Bool = false,
-        anchorMidX: CGFloat? = nil
+        freeStretch: ClosedRange<CGFloat>? = nil
     ) -> NSRect {
         // Subtract a tiny epsilon before ceiling so floating-point noise like 413.0001 stays 413.
         let width = (max(size.width, 24) - 0.001).rounded(.up)
         let height = (max(size.height, 22) - 0.001).rounded(.up)
-        let centerX = anchorMidX ?? screenFrame.midX
-        let rawX = (centerX - width / 2).rounded()
+        let rawX = (screenFrame.midX - width / 2).rounded()
         let x: CGFloat
-        if anchorMidX != nil {
-            let minX = screenFrame.minX + 8
-            let maxX = max(minX, screenFrame.maxX - width - 8)
-            x = min(max(rawX, minX), maxX)
+        if let freeStretch, safeAreaTop <= 0, !belowMenuBar,
+           freeStretch.upperBound - freeStretch.lowerBound >= width,
+           rawX < freeStretch.lowerBound || rawX + width > freeStretch.upperBound {
+            // Centred does not fit between the app menus and the status icons: the smallest shift that does
+            x = min(max(rawX, freeStretch.lowerBound.rounded(.up)), (freeStretch.upperBound - width).rounded(.down))
         } else {
             x = rawX
         }
@@ -6278,20 +6081,15 @@ final class SpaceBarController: ObservableObject {
 
     private func place(_ panel: NSPanel, on screen: NSScreen, size: CGSize, displayID: String) {
         let below = placesBelowMenuBar(screen, displayID: displayID)
-        let anchorMidX: CGFloat? = if below, !hasNotch(screen),
-                                      let indicator = indicatorPanels[displayID],
-                                      indicator.isVisible {
-            indicator.frame.midX
-        } else {
-            nil
-        }
         let frame = Self.panelFrame(
             size: size,
             screenFrame: screen.frame,
             visibleFrame: screen.visibleFrame,
             safeAreaTop: screen.safeAreaInsets.top,
             belowMenuBar: below,
-            anchorMidX: anchorMidX
+            freeStretch: below || hasNotch(screen)
+                ? nil
+                : Self.freeMenuBarStretch(screenFrame: screen.frame, occupancy: measuredMenuBarOccupancy)
         )
         let current = panel.frame
         guard Self.shouldUpdatePanelFrame(current: current, target: frame) else { return }
