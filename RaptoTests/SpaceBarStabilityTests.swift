@@ -364,6 +364,9 @@ struct SpaceBarStabilityTests {
             CGRect(x: 600, y: 3, width: 1000, height: 24),   // Wide spacer used by Hidden Bar/Ice
             CGRect(x: 1800, y: 3, width: 0, height: 24),     // Zero-width appearance probe
             CGRect(x: 1194, y: 3, width: 24, height: 24),    // Real leftmost status icon (1366 pt from right)
+            CGRect(x: 1390, y: 3, width: 300, height: 24),   // Icons in between, with small gaps
+            CGRect(x: 1800, y: 3, width: 300, height: 24),
+            CGRect(x: 2200, y: 3, width: 200, height: 24),
             CGRect(x: 2480, y: 3, width: 60, height: 24),    // Clock
             CGRect(x: 1200, y: 400, width: 30, height: 30)   // Not in menu bar (Y = 400)
         ]
@@ -390,6 +393,32 @@ struct SpaceBarStabilityTests {
             rightExtraFrames: [],
             screenCGFrames: [primary]
         ) == nil)
+    }
+
+    @Test("Icons a menu bar manager parked far from the visible ones do not count as occupied")
+    func parkedIconsAreIgnored() {
+        // Measured with Ice on a 2560 pt display: hidden icons keep a position well to the left
+        let screen = CGRect(x: 0, y: 0, width: 2560, height: 1440)
+        let visible: [CGRect] = [
+            CGRect(x: 2069, y: 2, width: 183, height: 24), CGRect(x: 2250, y: 2, width: 40, height: 24),
+            CGRect(x: 2288, y: 2, width: 41, height: 24), CGRect(x: 2336, y: 0, width: 22, height: 30),
+            CGRect(x: 2365, y: 2, width: 38, height: 24), CGRect(x: 2410, y: 0, width: 26, height: 30),
+            CGRect(x: 2452, y: 0, width: 88, height: 30)
+        ]
+        let parked: [CGRect] = [1081, 1304, 1334, 1451, 1609].map { CGRect(x: $0, y: 2, width: 34, height: 24) }
+        let occupancy = SpaceBarController.menuBarOccupancy(
+            leftMenuFrames: [CGRect(x: 300, y: 0, width: 75, height: 30)],
+            rightExtraFrames: parked + visible,
+            screenCGFrames: [screen],
+            ownRightWidth: 538
+        )
+        #expect(occupancy == SpaceBarController.MenuBarOccupancy(leftWidth: 375, rightWidth: 538))
+
+        // Shown again by the manager, they sit next to the others and count
+        let shown = CGRect(x: 1960, y: 2, width: 60, height: 24)
+        #expect(SpaceBarController.menuBarOccupancy(
+            leftMenuFrames: [], rightExtraFrames: [shown] + visible, screenCGFrames: [screen]
+        )?.rightWidth == 600)
     }
 
     @Test("isCrowdedInMenuBar detects overflow on laptop/Retina screens with hysteresis and leaves ultrawides inline")

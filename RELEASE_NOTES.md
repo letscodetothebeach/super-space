@@ -20,6 +20,9 @@
 - With Auto-hide on, the thin bar opens almost at once when the pointer reaches it and closes a moment after the pointer leaves, with a short slide, like the Dock.
 - Dragging a window onto another slot in Tile or Full now adds it to the front of that slot's stack instead of swapping. The slot it left keeps its other windows, or takes one from the largest stack if it would be empty. The keyboard swap still swaps.
 
+### Fixes: Space Dock
+- The Space Dock no longer hides itself when an app like Ice keeps menu bar icons hidden.
+
 ### Fixes: Multiple displays
 - Connecting or disconnecting a display no longer throws your windows around. Rapto waits until macOS has finished, brings back any window that ended up off the screen, and puts windows back on a display when it returns, in the same place and order.
 - Windows on a laptop screen no longer end up almost entirely off its left edge after an external display is reconnected.

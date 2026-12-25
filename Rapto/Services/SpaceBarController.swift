@@ -4956,6 +4956,8 @@ final class SpaceBarController: ObservableObject {
     nonisolated static let menuBarEdgeMargin: CGFloat = 12
     /// Hysteresis margin (pt) so style or single-window width changes near the threshold never oscillate.
     nonisolated static let menuBarCrowdingHysteresis: CGFloat = 32
+    /// A gap between status icons wider than this ends the visible ones.
+    nonisolated static let menuBarIconGapLimit: CGFloat = 200
 
     /// Computes occupied menu-bar spans from raw Accessibility item frames (in top-left CG coordinates)
     /// relative to connected displays' CG frames, ignoring off-screen and spacer items (such as
@@ -4970,6 +4972,7 @@ final class SpaceBarController: ObservableObject {
         var leftWidth: CGFloat = 0
         var rightWidth = max(0, ownRightWidth)
         var foundRight = ownRightWidth > 0
+        var iconsByScreen: [Int: [CGRect]] = [:]
 
         for rect in leftMenuFrames {
             guard rect.width > 0, rect.height > 4, rect.height <= 60 else { continue }
@@ -4990,7 +4993,22 @@ final class SpaceBarController: ObservableObject {
             // Ignore items pushed off-screen or into the Apple-menu region by menu-bar managers.
             guard rect.minX >= screen.minX + 40, rect.maxX <= screen.maxX + 4 else { continue }
             foundRight = true
-            rightWidth = max(rightWidth, screen.maxX - rect.minX)
+            iconsByScreen[screenCGFrames.firstIndex(of: screen) ?? 0, default: []].append(rect)
+        }
+
+        // MARK: - Workaround: icons hidden by a menu bar manager still report a place in the bar
+        // Cause: Ice and similar apps push hidden icons far to the left. macOS does not draw them
+        //        there, but Accessibility reports them, so an almost empty menu bar looked full.
+        // Context: Visible icons sit side by side from the right edge, so the first wide gap ends them.
+        //          The limit leaves room for an icon or two whose app did not answer in time.
+        for (index, icons) in iconsByScreen {
+            let sorted = icons.sorted { $0.maxX > $1.maxX }
+            var edge = sorted[0].minX
+            for icon in sorted.dropFirst() {
+                guard edge - icon.maxX <= menuBarIconGapLimit else { break }
+                edge = min(edge, icon.minX)
+            }
+            rightWidth = max(rightWidth, screenCGFrames[index].maxX - edge)
         }
 
         guard foundRight || leftWidth > 0 else { return nil }
