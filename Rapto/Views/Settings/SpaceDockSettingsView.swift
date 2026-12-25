@@ -151,8 +151,8 @@ struct SuperSpaceDockSettingsView: View {
     private var styleSubtitle: String {
         switch appState.spaceBarStyle {
         case .dark: return "A dark pill on any wallpaper"
-        case .glass: return "A glass pill, light or dark like the menu bar"
-        case .plain: return "No pill. The desktops look like menu bar items"
+        case .glass: return "A glass pill, light or dark like what is around it"
+        case .plain: return "No pill. Below the menu bar it uses the glass one, so it stays readable"
         }
     }
 

@@ -117,12 +117,13 @@ struct SpaceBarView: View {
     }
 
     private var look: SpaceBarStyle { controller.look(displayID: displayID) }
-    /// Glass and plain follow the menu bar: light over light wallpapers, dark over dark ones
+    /// Glass and plain are light or dark like their surroundings; the dark pill is always dark
     private var followsMenuBar: Bool { look != .dark }
     private var isPlain: Bool { look == .plain }
     /// Everything in the pill is sized from the app icon, which follows the menu bar height
     private var iconSize: CGFloat { controller.iconSize(displayID: displayID) }
-    private var isDark: Bool { !followsMenuBar || controller.menuBarIsDark }
+    /// Glass and plain follow the menu bar, or the system's appearance when the dock hangs below the bar
+    private var isDark: Bool { controller.isDark(displayID: displayID) }
     /// Same ink as the menu bar's own text
     private var ink: Color { isDark ? .white : Color(white: 0.08) }
     /// Neumorphic glass draws its own sculpted plate for the current desktop
@@ -162,7 +163,7 @@ struct SpaceBarView: View {
         .background {
             GeometryReader { geo in
                 SpaceDockStretched(magnifier: magnifier, restMinX: 0, restMaxX: geo.size.width) {
-                    SpaceBarChrome(look: look, isDark: isDark, reduceTransparency: reduceTransparency)
+                    SpaceBarChrome(look: look, isDark: isDark, hasVeil: controller.needsVeil(displayID: displayID), reduceTransparency: reduceTransparency)
                 }
                 // A reader puts its content at the top left; the stretch is about the centre
                 .frame(width: geo.size.width, height: geo.size.height)
@@ -486,6 +487,7 @@ private struct SpaceBarSegmentFramesKey: PreferenceKey {
 private struct SpaceBarChrome: View {
     let look: SpaceBarStyle
     let isDark: Bool
+    let hasVeil: Bool
     let reduceTransparency: Bool
 
     var body: some View {
@@ -498,7 +500,8 @@ private struct SpaceBarChrome: View {
                 .overlay { shape.strokeBorder(Color.white.opacity(0.14), lineWidth: 0.5) }
         case .glass:
             // A background of the content, so the glass never clips an icon growing out of the pill
-            Color.clear.raptoGlass(in: shape, reduceTransparency: reduceTransparency)
+            shape.fill((isDark ? Color.black : .white).opacity(hasVeil ? 0.2 : 0))
+                .raptoGlass(in: shape, reduceTransparency: reduceTransparency)
         case .plain:
             Color.clear
         }

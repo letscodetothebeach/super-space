@@ -439,6 +439,13 @@ struct SpaceBarStabilityTests {
         #expect(!SpaceBarController.isCrowdedInMenuBar(panelWidth: 1400, screenWidth: 3840, wasCrowded: false))
     }
 
+    @Test("The chosen style is kept below the menu bar; Plain, unreadable over windows, gets the glass pill")
+    func styleBelowMenuBar() {
+        #expect(SpaceBarStyle.glass.belowMenuBar == .glass)
+        #expect(SpaceBarStyle.dark.belowMenuBar == .dark)
+        #expect(SpaceBarStyle.plain.belowMenuBar == .glass)
+    }
+
     @Test("Auto-Hide and crowded Automatic bars hover below the menu bar while roomy Automatic bars stay inline")
     func presentationHoverAndPlacementRules() {
         // Auto-Hide (.onHover) on a non-notched screen hovers and sits below the menu bar

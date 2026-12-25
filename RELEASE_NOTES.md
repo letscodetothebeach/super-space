@@ -11,6 +11,7 @@
 - You can now choose a display and desktop for mode and layout changes in Terminal. If you switch desktops first, Rapto skips the change.
 
 ### Improvements
+- The Glass style of the Space Dock now also applies when the dock hangs below the menu bar, as on a MacBook with a notch, where it used to be dark whatever you chose. It is light or dark like your Mac.
 - The Space Dock moves smoothly when you point at it and no longer stutters while Rapto checks your windows in the background.
 - The Space Dock stays in the menu bar whenever there is room between the app menus and the status icons, even on a wide display where the icons reach past the middle. The "1 ^" tab is gone.
 - The Space Dock has a calmer look: the current desktop is a soft plate with a bold number instead of a blue outline, and the plus button only shows its outline when you point at it.

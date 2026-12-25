@@ -468,6 +468,10 @@ enum SpaceBarStyle: String, CaseIterable, Identifiable {
     /// No pill: the desktops sit in the menu bar like its own items
     case plain
 
+    /// The style drawn where the dock hangs below the menu bar, over windows. The chosen one, except that
+    /// bare numbers and icons are unreadable there, so Plain gets the glass pill.
+    var belowMenuBar: SpaceBarStyle { self == .plain ? .glass : self }
+
     var id: String { rawValue }
 
     var title: String {
@@ -540,6 +544,8 @@ final class SpaceBarController: ObservableObject {
     }
     /// Whether the menu bar draws light text. macOS picks that from the wallpaper behind the bar
     @Published private(set) var menuBarIsDark = true
+    /// The system's Light or Dark appearance, for a dock below the menu bar
+    @Published private(set) var systemIsDark = true
     /// A zero-width status item: its button carries the menu bar's own appearance
 
     private var isEnabled = true
@@ -897,12 +903,29 @@ final class SpaceBarController: ObservableObject {
         grabMemory.save()
     }
 
-    /// The style drawn on this display. Whenever the pill hangs below the menu bar (notched screens,
-    /// Auto-Hide, or crowded Automatic), it sits over windows where only the dark pill stays readable.
+    /// The style drawn on this display. The pill can hang below the menu bar (notched screens,
+    /// Auto-Hide, or crowded Automatic), where it sits over windows.
     func look(displayID: String) -> SpaceBarStyle {
         if isPreview { return style }
         guard style != .dark, let screen = screensByDisplay[displayID] ?? screen(forDisplayID: displayID) else { return style }
-        return placesBelowMenuBar(screen, displayID: displayID) ? .dark : style
+        return placesBelowMenuBar(screen, displayID: displayID) ? style.belowMenuBar : style
+    }
+
+    /// Whether this display's dock is drawn light on dark. In the menu bar it follows the bar, which can be
+    /// dark in Light mode over a dark wallpaper. Below it there are windows behind, so it follows the system.
+    func isDark(displayID: String) -> Bool {
+        if look(displayID: displayID) == .dark { return true }
+        guard !isPreview, let screen = screensByDisplay[displayID] ?? screen(forDisplayID: displayID),
+              placesBelowMenuBar(screen, displayID: displayID) else { return menuBarIsDark }
+        return systemIsDark
+    }
+
+    /// Whether the glass needs a veil of its own: over windows, unlike over the menu bar's wallpaper,
+    /// text can be right behind the icons.
+    func needsVeil(displayID: String) -> Bool {
+        guard !isPreview, look(displayID: displayID) == .glass,
+              let screen = screensByDisplay[displayID] ?? screen(forDisplayID: displayID) else { return false }
+        return placesBelowMenuBar(screen, displayID: displayID)
     }
 
     /// App icon size in the pill, in step with the menu bar's own icons: 16 pt in a
@@ -945,8 +968,10 @@ final class SpaceBarController: ObservableObject {
     /// and until its window is placed in the bar it only has a default appearance.
     private func readMenuBarAppearance() {
         guard style != .dark else { return }
+        let system = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        if system != systemIsDark { systemIsDark = system }
         let isDark: Bool
-        if NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua {
+        if system {
             // In Dark mode the menu bar text is always light
             isDark = true
         } else if let window = menuBarIconWindow {
@@ -2210,7 +2235,7 @@ final class SpaceBarController: ObservableObject {
 
     /// A hint is drawn like the bar of its display; without a bar there, like the chosen style.
     private func hintLook(displayID: String?) -> SpaceBarHintLook {
-        SpaceBarHintLook(style: displayID.map { look(displayID: $0) } ?? style, isDark: menuBarIsDark)
+        SpaceBarHintLook(style: displayID.map { look(displayID: $0) } ?? style, isDark: displayID.map { isDark(displayID: $0) } ?? menuBarIsDark)
     }
 
     private func showOnAllDesktopsHint(appName: String, displayID: String) {
