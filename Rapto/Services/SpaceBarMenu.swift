@@ -8,6 +8,9 @@
 import AppKit
 
 extension AppState {
+    /// The item that opens Settings on the Space Dock page.
+    static let spaceDockSettingsMenuTitle = "Space Dock Settings…"
+
     /// Whether an app's bundle identifier can have user Ignored / Passthrough rules toggled from menus.
     nonisolated static func canManageAppRules(
         forBundleIdentifier bundleID: String?,
@@ -90,6 +93,11 @@ extension AppState {
             self?.isPaused.toggle()
         }
         menu.addItem(pauseItem)
+        let dockSettings = SpaceBarMenuItem(title: Self.spaceDockSettingsMenuTitle) { [weak self] in
+            guard let self else { return }
+            SettingsWindowController.shared.showSettings(appState: self, tab: .spaceDock)
+        }
+        menu.addItem(dockSettings)
         let settings = SpaceBarMenuItem(title: "Settings…") { [weak self] in
             guard let self else { return }
             SettingsWindowController.shared.showSettings(appState: self)
