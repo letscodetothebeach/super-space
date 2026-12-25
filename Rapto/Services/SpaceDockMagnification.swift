@@ -116,7 +116,12 @@ nonisolated struct SpaceDockMagnification: Equatable, Sendable {
     /// Scale of icon `index` for a pointer at `pointer`; `amount` fades the effect in (0...1).
     func scale(at index: Int, pointer: CGFloat, amount: CGFloat) -> CGFloat {
         guard restCenters.indices.contains(index) else { return 1 }
-        let distance = abs(pointer - restCenters[index])
+        return scale(atRestCenter: restCenters[index], pointer: pointer, amount: amount)
+    }
+
+    /// Scale of an icon whose rest centre is `center`.
+    func scale(atRestCenter center: CGFloat, pointer: CGFloat, amount: CGFloat) -> CGFloat {
+        let distance = abs(pointer - center)
         guard distance < radius else { return 1 }
         let falloff = cos(CGFloat.pi / 2 * distance / radius)
         return 1 + min(max(amount, 0), 1) * (maxScale - 1) * falloff * falloff
@@ -160,6 +165,32 @@ nonisolated struct SpaceDockMagnification: Equatable, Sendable {
     /// of the (shifted) panel.
     func displaced(_ x: CGFloat, pointer: CGFloat, amount: CGFloat) -> CGFloat {
         x + extraLeft(of: x, pointer: pointer, amount: amount) - extraLeft(of: pointer, pointer: pointer, amount: amount)
+    }
+
+    // MARK: Frames from rest frames
+
+    /// The dock never changes its layout while magnified: icons and plates are moved by transforms.
+    /// These map a frame laid out at rest, in the pill's own coordinates (origin top left of the pill at
+    /// rest), to where it is drawn, in panel coordinates. `restWidth` is the pill's width at rest and
+    /// `panelWidth` the width of the panel, which is centred on the pill.
+
+    /// The panel x of the rest x `x`, in pill coordinates.
+    func panelX(_ x: CGFloat, restWidth: CGFloat, panelWidth: CGFloat, pointer: CGFloat, amount: CGFloat) -> CGFloat {
+        panelWidth / 2 + displaced(x - restWidth / 2, pointer: pointer, amount: amount)
+    }
+
+    /// A plate or the pill: it keeps its height and stretches, its edges following the icons.
+    func stretchedFrame(of rest: CGRect, restWidth: CGFloat, panelWidth: CGFloat, pointer: CGFloat, amount: CGFloat) -> CGRect {
+        let minX = panelX(rest.minX, restWidth: restWidth, panelWidth: panelWidth, pointer: pointer, amount: amount)
+        let maxX = panelX(rest.maxX, restWidth: restWidth, panelWidth: panelWidth, pointer: pointer, amount: amount)
+        return CGRect(x: minX, y: rest.minY, width: maxX - minX, height: rest.height)
+    }
+
+    /// An icon: it grows from its top centre, which moves with the spreading of its neighbours.
+    func grownFrame(of rest: CGRect, restWidth: CGFloat, panelWidth: CGFloat, pointer: CGFloat, amount: CGFloat) -> CGRect {
+        let scale = scale(atRestCenter: rest.midX - restWidth / 2, pointer: pointer, amount: amount)
+        let centerX = panelX(rest.midX, restWidth: restWidth, panelWidth: panelWidth, pointer: pointer, amount: amount)
+        return CGRect(x: centerX - rest.width * scale / 2, y: rest.minY, width: rest.width * scale, height: rest.height * scale)
     }
 
     /// The icon the pointer is closest to.

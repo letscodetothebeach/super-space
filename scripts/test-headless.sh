@@ -17,7 +17,7 @@ for file in TestDefaults AppBundleLookupTests AutomationWindowTitleTests Directi
     OnboardingModeCopyTests StackBarDropZoneTests ProblemReportTests ProfileSafetyCopyTests \
     RaptoCommandTests RaptoSnapshotTests StrictActionTests SettingsBackupTests SuperSpaceTests \
     SharedSpacesTests DisplayChangeTests SlotTests SpaceSyncAndWorkspaceOpenTests StorageIsolationTests WindowLogPrivacyTests \
-    AppIdentityTests WindowAccessTests WindowAccessCandidateTests SpaceBarAccessTests SpaceDockMagnificationTests WindowSwitcherMatcherTests WorkspaceSessionTests; do
+    AppIdentityTests WindowAccessTests WindowAccessCandidateTests SpaceBarAccessTests SpaceDockMagnificationTests SpaceDockHoverTests WindowSwitcherMatcherTests WorkspaceSessionTests; do
     if [[ ! -f "$root/RaptoTests/$file.swift" ]]; then
         echo "Missing test source: $file.swift" >&2
         exit 1
