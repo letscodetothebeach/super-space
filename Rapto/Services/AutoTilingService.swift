@@ -935,9 +935,16 @@ class AutoTilingService: ObservableObject {
         // This catches cases that notifications miss (new windows within existing apps, minimize/unminimize)
         // Check per-screen to avoid cross-monitor redistribution
         // 0.5s interval balances responsiveness vs CPU usage (isWindowAccessible uses heavy AX calls)
-        let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+        // The comparison blocks the main thread for tens of milliseconds, so it waits while the Space Dock
+        // is being magnified and runs at once when the dock is at rest (see DockHoverWorkGate).
+        DockHoverActivity.shared.onCatchUp(Self.windowPollName) { [weak self] in
             Task { @MainActor [weak self] in
                 await self?.checkForWindowChanges(verifyDelay: 0.2)
+            }
+        }
+        let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                await self?.checkForWindowChanges(verifyDelay: 0.2, isPoll: true)
             }
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -950,6 +957,8 @@ class AutoTilingService: ObservableObject {
         logger.debug("Workspace observers set up")
     }
 
+    private static let windowPollName = "auto-tiling-window-poll"
+
     /// Set while a check runs, so the timer and a window notification don't check at the same time
     private var isCheckingWindows = false
     /// A window notification came during a check that may have looked before the change
@@ -957,7 +966,8 @@ class AutoTilingService: ObservableObject {
 
     /// Compares each screen's windows with the known ones and lays the screen out again when they changed.
     /// The change has to still be there after `verifyDelay`: windows of other desktops flash by during a switch
-    private func checkForWindowChanges(verifyDelay: TimeInterval) async {
+    /// `isPoll` is the periodic timer; the callers that answer an event are never held back.
+    private func checkForWindowChanges(verifyDelay: TimeInterval, isPoll: Bool = false) async {
         guard isActive, UserSession.isActive, !isDisplayChangeInProgress() else { return }
         guard !isCheckingWindows else {
             recheckRequested = true
@@ -969,7 +979,9 @@ class AutoTilingService: ObservableObject {
         }
         isCheckingWindows = true
         runPendingRedistributions()
-        if isActive && !spaceChangeInProgress {
+        // Pending redistributions answer events and were run above; only the comparison is a poll
+        let deferred = isPoll && DockHoverActivity.shared.deferPoll(Self.windowPollName)
+        if isActive && !spaceChangeInProgress && !deferred {
             await compareWindowsWithKnown(verifyDelay: verifyDelay)
         }
         isCheckingWindows = false

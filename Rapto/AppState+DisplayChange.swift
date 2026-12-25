@@ -71,8 +71,14 @@ extension AppState {
             })
         }
 
+        // Enumerating every window is a poll that can take tens of milliseconds: it waits while the Space
+        // Dock is being magnified, and is made up when the dock is at rest.
+        DockHoverActivity.shared.onCatchUp(Self.placementPollName) { [weak self] in self?.recordSettledPlacements() }
         let recorder = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.recordSettledPlacements() }
+            MainActor.assumeIsolated {
+                guard !DockHoverActivity.shared.deferPoll(Self.placementPollName) else { return }
+                self?.recordSettledPlacements()
+            }
         }
         RunLoop.main.add(recorder, forMode: .common)
         placementRecorder = recorder
@@ -82,6 +88,8 @@ extension AppState {
             self?.rescueAtLaunch()
         }
     }
+
+    private static let placementPollName = "display-placement-recorder"
 
     private static let reasonsBeforeWindowsMove: Set<String> = [
         "display reconfiguration (begin)", "sleep", "display sleep", "lock", "session inactive"
