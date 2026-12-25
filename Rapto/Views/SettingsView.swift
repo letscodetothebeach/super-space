@@ -17,6 +17,7 @@ import Carbon
 enum SettingsTab: String, CaseIterable, Identifiable {
     case guide = "Guide"
     case general = "General"
+    case spaceDock = "Space Dock"
     case layout = "Layout"
     case behavior = "Behavior"
     case appearance = "Appearance"
@@ -29,12 +30,13 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     /// The pages Super Space shows, in sidebar order.
-    static let visible: [SettingsTab] = [.general, .layout, .apps, .shortcuts, .guide, .about]
+    static let visible: [SettingsTab] = [.general, .spaceDock, .layout, .apps, .shortcuts, .guide, .about]
 
     var icon: String {
         switch self {
         case .guide: return "compass.drawing"
         case .general: return "gearshape"
+        case .spaceDock: return "dock.rectangle"
         case .layout: return "rectangle.split.2x1"
         case .behavior: return "slider.horizontal.3"
         case .appearance: return "paintbrush"
@@ -155,6 +157,8 @@ struct SettingsView: View {
                             SuperGeneralSettingsView()
                         case .apps:
                             SuperSpaceAppsSettingsView()
+                        case .spaceDock:
+                            SuperSpaceDockSettingsView()
                         case .layout, .behavior, .appearance:
                             SuperLayoutSettingsView()
                         case .shortcuts:

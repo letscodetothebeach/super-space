@@ -518,13 +518,19 @@ final class SpaceBarController: ObservableObject {
             if started { layoutPanels() }
         }
     }
-    /// How far the icons grow under the pointer
-    @Published var magnification: SpaceDockMagnificationLevel = .default {
+    /// How far the icons grow under the pointer: the scale of the icon right under it, 1 for off
+    @Published var magnificationScale: CGFloat = SpaceDockMagnificationScale.default {
         didSet {
-            guard magnification != oldValue else { return }
-            collapseMagnifiers()
+            guard magnificationScale != oldValue else { return }
+            if isPreview, SpaceDockMagnificationScale.isOn(magnificationScale) {
+                // The preview follows the slider while it is dragged: the dock stays magnified and grows or shrinks
+                for magnifier in magnifiers.values { magnifier.setMaxScale(magnificationScale) }
+            } else {
+                collapseMagnifiers()
+            }
         }
     }
+    var isMagnifying: Bool { SpaceDockMagnificationScale.isOn(magnificationScale) }
     /// Whether the apps of desktops the user is not on are shown, or just their numbers
     @Published var showsOtherApps = true {
         didSet {
@@ -810,6 +816,37 @@ final class SpaceBarController: ObservableObject {
     init(isPreview: Bool = false) {
         self.isPreview = isPreview
         hoverActivity = isPreview ? DockHoverActivity() : .shared
+    }
+
+    private var previewHoldWork: DispatchWorkItem?
+
+    /// A preview shown magnified at its middle icon, whatever the pointer does: while the magnification
+    /// slider is held. Letting go returns it to rest shortly after.
+    func holdPreview(_ held: Bool, displayID: String) {
+        guard isPreview, let magnifier = magnifiers[displayID] else { return }
+        previewHoldWork?.cancel()
+        previewHoldWork = nil
+        guard held else {
+            let work = DispatchWorkItem { [weak magnifier] in magnifier?.fadeOut() }
+            previewHoldWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
+            return
+        }
+        guard isMagnifying, let frames = glyphFrames[displayID], !frames.isEmpty,
+              let restWidth = restSizes[displayID]?.width else { return }
+        let centers = frames.map { (key: $0.key, center: $0.value.midX - restWidth / 2) }.sorted { $0.center < $1.center }
+        let middle = centers[centers.count / 2].center
+        if magnifier.isActive {
+            magnifier.move(to: middle)
+            magnifier.fadeIn()
+        } else {
+            let iconSize = iconSize(displayID: displayID)
+            magnifier.begin(
+                keys: centers.map(\.key), restCenters: centers.map(\.center), restWidth: restWidth,
+                iconSize: iconSize, pitch: iconSize + SpaceDockMagnification.cellGap,
+                maxScale: magnificationScale, pointer: middle
+            )
+        }
     }
 
     /// What a preview shows: its own desktops and apps, on a menu bar of the given brightness.
@@ -4534,7 +4571,7 @@ final class SpaceBarController: ObservableObject {
             return
         }
         guard let panel = panels[displayID] else { return }
-        guard magnification.isOn, !isPaused, panel.isVisible, !panel.ignoresMouseEvents, panel.alphaValue > 0.01 else {
+        guard isMagnifying, !isPaused, panel.isVisible, !panel.ignoresMouseEvents, panel.alphaValue > 0.01 else {
             magnifier.collapseNow()
             return
         }
@@ -4548,7 +4585,7 @@ final class SpaceBarController: ObservableObject {
         guard let magnifier = magnifiers[displayID] else { return }
         if isPreview {
             previewFrames[displayID] = frame
-            guard magnification.isOn else {
+            guard isMagnifying else {
                 magnifier.collapseNow()
                 return
             }
@@ -4574,7 +4611,7 @@ final class SpaceBarController: ObservableObject {
                 restWidth: restWidth,
                 iconSize: iconSize,
                 pitch: iconSize + SpaceDockMagnification.cellGap,
-                maxScale: magnification.maxScale,
+                maxScale: magnificationScale,
                 pointer: mouse.x - frame.midX
             )
             hoverActivity.notePointerMovement()
@@ -4600,7 +4637,7 @@ final class SpaceBarController: ObservableObject {
     /// Run on every refresh: a missed exit event must never leave an enlarged, click-blocking panel behind.
     private func validateMagnifiers() {
         for (displayID, magnifier) in magnifiers where magnifier.isActive {
-            guard let panel = panels[displayID], magnification.isOn, !isPaused, panel.isVisible else {
+            guard let panel = panels[displayID], isMagnifying, !isPaused, panel.isVisible else {
                 magnifier.collapseNow()
                 continue
             }
@@ -6449,7 +6486,7 @@ final class SpaceBarController: ObservableObject {
                 horizontal: SpaceDockMagnification.horizontalRoom,
                 below: SpaceDockMagnification.verticalRoom(
                     iconSize: iconSize(displayID: displayID),
-                    maxScale: magnification.maxScale
+                    maxScale: magnificationScale
                 )
             )
         }

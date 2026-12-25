@@ -1122,14 +1122,20 @@ class AppState: ObservableObject {
         }
     }
 
-    /// How far the Space Dock's icons grow under the pointer.
-    @Published var spaceBarMagnification: SpaceDockMagnificationLevel = .default {
+    /// How far the Space Dock's icons grow under the pointer: the scale of the icon right under it,
+    /// 1 for off. The slider in Settings changes it while it is dragged, and the dock follows at once.
+    @Published var spaceBarMagnificationScale: Double = Double(SpaceDockMagnificationScale.default) {
         didSet {
-            guard spaceBarMagnification != oldValue else { return }
-            if startsServices {
-                UserDefaults.standard.set(spaceBarMagnification.rawValue, forKey: "spaceBarMagnification")
+            let scale = SpaceDockMagnificationScale.normalized(spaceBarMagnificationScale)
+            if Double(scale) != spaceBarMagnificationScale {
+                spaceBarMagnificationScale = Double(scale)
+                return
             }
-            spaceBarController.magnification = spaceBarMagnification
+            guard spaceBarMagnificationScale != oldValue else { return }
+            if startsServices {
+                UserDefaults.standard.set(spaceBarMagnificationScale, forKey: SpaceDockMagnificationScale.storageKey)
+            }
+            spaceBarController.magnificationScale = scale
         }
     }
 
@@ -1875,8 +1881,8 @@ class AppState: ObservableObject {
         spaceBarController.style = spaceBarStyle
         spaceBarSize = SpaceDockSize(storedValue: defaults.string(forKey: "spaceBarSize"))
         spaceBarController.dockSize = spaceBarSize
-        spaceBarMagnification = SpaceDockMagnificationLevel(storedValue: defaults.string(forKey: "spaceBarMagnification"))
-        spaceBarController.magnification = spaceBarMagnification
+        spaceBarMagnificationScale = Double(SpaceDockMagnificationScale.load(from: defaults))
+        spaceBarController.magnificationScale = SpaceDockMagnificationScale.normalized(spaceBarMagnificationScale)
         spaceBarShowsOtherApps = defaults.object(forKey: "spaceBarShowsOtherApps") as? Bool ?? true
         spaceBarController.showsOtherApps = spaceBarShowsOtherApps
 

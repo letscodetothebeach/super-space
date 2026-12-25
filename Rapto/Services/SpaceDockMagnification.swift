@@ -7,42 +7,63 @@
 //
 
 import CoreGraphics
+import Foundation
 
-/// How far the app icons grow under the pointer. Stored under `spaceBarMagnification`.
-nonisolated enum SpaceDockMagnificationLevel: String, CaseIterable, Identifiable, Sendable {
-    case off
-    case small
-    case medium
-    case large
+/// How far the app icons grow under the pointer, as a number: the scale of the icon right under the
+/// pointer. 1 is off. Stored under `spaceBarMagnificationScale`.
+nonisolated enum SpaceDockMagnificationScale {
+    static let storageKey = "spaceBarMagnificationScale"
+    /// The key of version 0.1.8 and earlier: "off", "small", "medium" or "large". Read once, then removed.
+    static let legacyStorageKey = "spaceBarMagnification"
 
-    static let `default`: SpaceDockMagnificationLevel = .medium
+    static let off: CGFloat = 1
+    static let maximum: CGFloat = 3
+    static let `default`: CGFloat = 2
+    /// Below this the setting is Off, so the slider has a clear stop at its left end.
+    static let snapsToOffBelow: CGFloat = 1.1
+    static let step: CGFloat = 0.05
 
-    var id: String { rawValue }
+    static func isOn(_ scale: CGFloat) -> Bool { scale > off }
 
-    var title: String {
-        switch self {
-        case .off: return "Off"
-        case .small: return "Small"
-        case .medium: return "Medium"
-        case .large: return "Large"
+    /// What the slider and the stored value allow: Off below 1.1, steps of 0.05, at most 3. A value that
+    /// is not a number is the default.
+    static func normalized(_ value: Double) -> CGFloat {
+        guard value.isFinite else { return `default` }
+        let clamped = min(max(CGFloat(value), off), maximum)
+        if clamped < snapsToOffBelow { return off }
+        // Dividing by the number of steps per unit, so 1.15 comes out as 1.15 and not 1.1500000000000001
+        let perUnit = (1 / step).rounded()
+        return min((clamped * perUnit).rounded() / perUnit, maximum)
+    }
+
+    /// "Off", or "2.0x".
+    static func title(for scale: CGFloat) -> String {
+        isOn(scale) ? String(format: "%.1fx", Double(scale)) : "Off"
+    }
+
+    /// The scale of a stored level of version 0.1.8; nil for anything else.
+    static func scale(forLegacyLevel level: String?) -> CGFloat? {
+        switch level {
+        case "off": return 1
+        case "small": return 1.5
+        case "medium": return 2
+        case "large": return 2.5
+        default: return nil
         }
     }
 
-    /// The scale of the icon right under the pointer.
-    var maxScale: CGFloat {
-        switch self {
-        case .off: return 1
-        case .small: return 1.5
-        case .medium: return 2
-        case .large: return 2.5
+    /// The stored scale. A number under the new key wins. Otherwise the old key is converted, and either
+    /// way the old key is removed, so it is read once.
+    static func load(from defaults: UserDefaults) -> CGFloat {
+        defer { defaults.removeObject(forKey: legacyStorageKey) }
+        if let number = defaults.object(forKey: storageKey) as? NSNumber {
+            return normalized(number.doubleValue)
         }
-    }
-
-    var isOn: Bool { self != .off }
-
-    /// An unknown stored value falls back to the default.
-    init(storedValue: String?) {
-        self = storedValue.flatMap(Self.init(rawValue:)) ?? .default
+        if let migrated = scale(forLegacyLevel: defaults.string(forKey: legacyStorageKey)) {
+            defaults.set(Double(migrated), forKey: storageKey)
+            return migrated
+        }
+        return `default`
     }
 }
 

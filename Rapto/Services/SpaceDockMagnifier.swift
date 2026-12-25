@@ -167,6 +167,16 @@ final class SpaceDockMagnifier: ObservableObject {
         }
     }
 
+    /// A change of the magnification setting while the dock is magnified (the preview in Settings, while
+    /// its slider is dragged): the same icons, grown to the new scale.
+    func setMaxScale(_ scale: CGFloat) {
+        guard let current = magnification, current.maxScale != max(scale, 1) else { return }
+        magnification = SpaceDockMagnification(
+            restCenters: current.restCenters, iconSize: current.iconSize, pitch: current.pitch, maxScale: scale
+        )
+        publish()
+    }
+
     func fadeIn() {
         guard magnification != nil else { return }
         fade(to: 1)

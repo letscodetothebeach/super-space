@@ -2,7 +2,8 @@
 //  SuperSpaceSettingsViews.swift
 //  Rapto
 //
-//  The Super Space Settings pages: General, Layout (with the Stack Bar section) and Guide.
+//  The Super Space Settings pages: General, Layout (with the Stack Bar section) and Guide. The Space Dock
+//  page is in SpaceDockSettingsView.swift.
 //  Shortcuts and About reuse the Rapto views, trimmed.
 //
 
@@ -56,108 +57,19 @@ struct SuperGeneralSettingsView: View {
             }
 
             SettingsSection("Space Dock", icon: "menubar.rectangle") {
-                SettingsRow("Show Space Dock", subtitle: "Your desktops and their apps in the menu bar. Click a desktop to go there") {
-                    Toggle("", isOn: $appState.showsSpaceBar)
-                        .toggleStyle(.neu)
-                }
-
-                Divider()
-
-                SettingsRow("Visibility", subtitle: visibilitySubtitle) {
-                    Picker("", selection: $appState.spaceBarPresentation) {
-                        ForEach([SpaceBarPresentation.automatic, .always, .onHover]) { option in
-                            Text(option.title).tag(option)
-                        }
+                SettingsRow(
+                    "Space Dock",
+                    subtitle: appState.showsSpaceBar
+                        ? "Your desktops and their apps in the menu bar. Style, size and magnification are on its own page"
+                        : "Off. Turn it on, and set how it looks, on its own page"
+                ) {
+                    Button("Open") {
+                        SettingsNavigation.shared.searchQuery = ""
+                        SettingsNavigation.shared.selectedTab = .spaceDock
                     }
-                    .pickerStyle(.menu)
-                    .frame(width: 130)
-                    .disabled(!appState.showsSpaceBar)
-                }
-
-                Divider()
-
-                SettingsRow("Style", subtitle: styleSubtitle) {
-                    Picker("", selection: $appState.spaceBarStyle) {
-                        ForEach(SpaceBarStyle.allCases) { style in
-                            Text(style.title).tag(style)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .frame(width: 130)
-                    .disabled(!appState.showsSpaceBar)
-                }
-
-                Divider()
-
-                SettingsRow("Size", subtitle: "How big the app icons are. Never taller than the menu bar") {
-                    Picker("", selection: $appState.spaceBarSize) {
-                        ForEach(SpaceDockSize.allCases) { size in
-                            Text(size.title).tag(size)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .frame(width: 130)
-                    .disabled(!appState.showsSpaceBar)
-                }
-
-                Divider()
-
-                SettingsRow("Magnification", subtitle: magnificationSubtitle) {
-                    Picker("", selection: $appState.spaceBarMagnification) {
-                        ForEach(SpaceDockMagnificationLevel.allCases) { level in
-                            Text(level.title).tag(level)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .frame(width: 130)
-                    .disabled(!appState.showsSpaceBar)
-                }
-
-                Divider()
-
-                SettingsRow("Apps on Other Desktops", subtitle: appState.spaceBarShowsOtherApps
-                            ? "Every desktop shows its apps"
-                            : "Only the desktop you are on shows its apps. The others show just their number, and still take a dropped app") {
-                    Toggle("", isOn: $appState.spaceBarShowsOtherApps)
-                        .toggleStyle(.neu)
-                        .disabled(!appState.showsSpaceBar)
-                }
-
-                Divider()
-
-                SettingsRow("Go With Moved Window", subtitle: appState.spaceBarMoveFollowsWindow
-                            ? "Moving a window to another desktop takes you there. When dragging, hold Option to stay"
-                            : "Moving a window to another desktop keeps you here. When dragging, hold Option to go there") {
-                    Toggle("", isOn: $appState.spaceBarMoveFollowsWindow)
-                        .toggleStyle(.neu)
-                        .disabled(!appState.showsSpaceBar)
+                    .buttonStyle(.neu)
                 }
             }
-        }
-    }
-
-    private var visibilitySubtitle: String {
-        switch appState.spaceBarPresentation {
-        case .automatic: return "In the menu bar when it fits. Hidden until you point at it on notched screens or when the bar is full"
-        case .always: return "Always in the menu bar. Below it on screens with a notch"
-        case .onHover: return "Hidden until you point at the free part of the menu bar (or the notch)"
-        }
-    }
-
-    private var styleSubtitle: String {
-        switch appState.spaceBarStyle {
-        case .dark: return "A dark pill on any wallpaper"
-        case .glass: return "A glass pill, light or dark like the menu bar"
-        case .plain: return "No pill. The desktops look like menu bar items"
-        }
-    }
-
-    private var magnificationSubtitle: String {
-        switch appState.spaceBarMagnification {
-        case .off: return "Icons keep their size. Hover one to see its tooltip"
-        case .small: return "Icons grow to 1.5 times under the pointer, and show their name"
-        case .medium: return "Icons grow to 2 times under the pointer, and show their name"
-        case .large: return "Icons grow to 2.5 times under the pointer, and show their name"
         }
     }
 }
@@ -343,7 +255,9 @@ struct SuperGuideSettingsView: View {
             }
 
             SettingsSection("4. Space Dock", icon: "menubar.rectangle") {
-                GuideLine(text: "The menu bar shows each desktop and its apps. Click one to go there; right-click for its layout.")
+                GuideLine(text: "The menu bar shows each desktop and its apps. Click one to go there; right-click for its layout. Point at the apps and they grow, like the Apple Dock.")
+                Divider()
+                GuideLine(text: "Open Space Dock in the sidebar to see a preview and to change its style, size and magnification, or to hide it. Right-click the dock and choose Space Dock Settings to go straight there.")
             }
         }
     }

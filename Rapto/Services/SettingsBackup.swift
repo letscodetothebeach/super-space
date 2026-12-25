@@ -11,6 +11,8 @@
 //  - a new setting gets a key in `settingKeys` and a type in `expectedValueKind(forKey:)`;
 //    a file without it leaves the default
 //  - keys the app does not know are ignored
+//  - a key an older version wrote stays in `settingKeys` until its conversion can go, so files saved
+//    by that version still import (`spaceBarMagnification` became `spaceBarMagnificationScale`)
 //  - the meaning of a stored key never changes; if it must, raise `formatVersion`
 //    and convert older files in `SettingsBackup.read`
 //
@@ -28,6 +30,7 @@ nonisolated enum SettingsBackup {
     enum ValueKind: Equatable {
         case bool
         case nonNegativeNumber
+        case number
         case string
         case stringArray
         case numberDictionary
@@ -49,7 +52,7 @@ nonisolated enum SettingsBackup {
         "autoTilingPreferences", "SUEnableAutomaticChecks",
         // Appearance
         "appTheme", "settingsTheme", "showsSpaceBar", "spaceBarPresentation", "spaceBarStyle", "spaceBarMoveFollowsWindow",
-        "spaceBarSize", "spaceBarMagnification", "spaceBarShowsOtherApps",
+        "spaceBarSize", "spaceBarMagnificationScale", "spaceBarMagnification", "spaceBarShowsOtherApps",
         "highlightActiveWindow", "highlightColor", "highlightBorderWidth", "disableHighlightInDragSnapMode",
         "focusModeEnabled", "focusModeZone", "focusModeDoubleTapEnabled", "focusModeDoubleTapModifier",
         "floatingDoubleTapEnabled", "floatingDoubleTapModifier",
@@ -80,6 +83,10 @@ nonisolated enum SettingsBackup {
 
         case "windowGap", "screenEdgeGap", "highlightBorderWidth", "groupIndicatorTransparency":
             return .nonNegativeNumber
+
+        // Any number: the app brings it into range when it loads, as it does for a stored value
+        case "spaceBarMagnificationScale":
+            return .number
 
         case "defaultModeForNewSpaces", "defaultTemplateForNewSpaces",
              "groupIndicatorSize", "groupIndicatorPosition", "groupIndicatorOrientation", "groupIndicatorGlass",
@@ -327,6 +334,14 @@ nonisolated enum SettingsBackup {
                   number.doubleValue.isFinite,
                   number.doubleValue >= 0 else {
                 return "expected a non-negative number"
+            }
+            return nil
+
+        case .number:
+            guard let number = value as? NSNumber,
+                  CFGetTypeID(number) != CFBooleanGetTypeID(),
+                  number.doubleValue.isFinite else {
+                return "expected a number"
             }
             return nil
 

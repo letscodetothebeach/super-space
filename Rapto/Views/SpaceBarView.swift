@@ -127,7 +127,7 @@ struct SpaceBarView: View {
     private var ink: Color { isDark ? .white : Color(white: 0.08) }
     /// Neumorphic glass draws its own sculpted plate for the current desktop
     private var usesSculptedPlate: Bool { look == .glass && themeManager.current.isNeumorphic }
-    private var magnifies: Bool { controller.magnification.isOn && !controller.isPaused }
+    private var magnifies: Bool { controller.isMagnifying && !controller.isPaused }
     private var cellHeight: CGFloat { iconSize + 2 }
 
     private func bar(_ display: SpaceBarDisplay) -> some View {

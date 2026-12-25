@@ -8,6 +8,7 @@
 
 import Testing
 import CoreGraphics
+import Foundation
 @testable import Rapto
 
 @Suite("Space Dock magnification")
@@ -180,31 +181,209 @@ struct SpaceDockMagnificationTests {
         #expect(SpaceDockSize(storedValue: nil) == .medium)
         #expect(SpaceDockSize(storedValue: "huge") == .medium)
         #expect(SpaceDockSize(storedValue: "large") == .large)
-        #expect(SpaceDockMagnificationLevel(storedValue: nil) == .medium)
-        #expect(SpaceDockMagnificationLevel(storedValue: "2x") == .medium)
-        #expect(SpaceDockMagnificationLevel(storedValue: "off") == .off)
-        #expect(SpaceDockMagnificationLevel.off.maxScale == 1)
-        #expect(SpaceDockMagnificationLevel.small.maxScale == 1.5)
-        #expect(SpaceDockMagnificationLevel.medium.maxScale == 2)
-        #expect(SpaceDockMagnificationLevel.large.maxScale == 2.5)
     }
 
     @Test("The new Space Dock settings are backed up with the right kind of value")
     func backupKnowsTheSettings() {
         #expect(SettingsBackup.settingKeys.contains("spaceBarSize"))
+        #expect(SettingsBackup.settingKeys.contains("spaceBarMagnificationScale"))
+        // Backups saved by 0.1.8 carry the old key, and still import
         #expect(SettingsBackup.settingKeys.contains("spaceBarMagnification"))
         #expect(SettingsBackup.settingKeys.contains("spaceBarShowsOtherApps"))
         #expect(SettingsBackup.expectedValueKind(forKey: "spaceBarSize") == .string)
         #expect(SettingsBackup.expectedValueKind(forKey: "spaceBarMagnification") == .string)
+        #expect(SettingsBackup.expectedValueKind(forKey: "spaceBarMagnificationScale") == .number)
         #expect(SettingsBackup.expectedValueKind(forKey: "spaceBarShowsOtherApps") == .bool)
     }
 
     @Test("Settings search finds the Space Dock rows")
     func searchFindsTheRows() {
-        #expect(SettingsSearch.filter(query: "magnification").contains { $0.id == "general.spaceDockMagnification" })
-        #expect(SettingsSearch.filter(query: "magnify").contains { $0.id == "general.spaceDockMagnification" })
-        #expect(SettingsSearch.filter(query: "dock size").contains { $0.id == "general.spaceDockSize" })
-        #expect(SettingsSearch.filter(query: "other desktops").contains { $0.id == "general.spaceDockOtherApps" })
-        #expect(SettingsSearch.filter(query: "numbers only").contains { $0.id == "general.spaceDockOtherApps" })
+        #expect(SettingsSearch.filter(query: "magnification").contains { $0.id == "spaceDock.magnification" })
+        #expect(SettingsSearch.filter(query: "magnify").contains { $0.id == "spaceDock.magnification" })
+        #expect(SettingsSearch.filter(query: "dock size").contains { $0.id == "spaceDock.size" })
+        #expect(SettingsSearch.filter(query: "other desktops").contains { $0.id == "spaceDock.otherApps" })
+        #expect(SettingsSearch.filter(query: "numbers only").contains { $0.id == "spaceDock.otherApps" })
+    }
+
+    // MARK: The magnification setting as a number
+
+    @Test("The slider snaps to Off below 1.1x, rounds to 0.05 and stops at 3x")
+    func normalizing() {
+        let n = SpaceDockMagnificationScale.normalized
+        #expect(n(1) == 1)
+        #expect(n(1.09) == 1)
+        #expect(n(1.0999) == 1)
+        #expect(n(1.1) == 1.1)
+        #expect(n(1.12) == 1.1)
+        #expect(n(1.13) == 1.15)
+        #expect(n(2) == 2)
+        #expect(n(2.024) == 2)
+        #expect(n(2.026) == 2.05)
+        #expect(n(2.99) == 3)
+        #expect(n(3) == 3)
+        // Nothing the slider or a file can say leaves the range
+        #expect(n(0) == 1)
+        #expect(n(-5) == 1)
+        #expect(n(3.5) == 3)
+        #expect(n(1000) == 3)
+        for step in 0...400 {
+            let value = n(Double(step) / 100)
+            #expect(value == 1 || (value >= 1.1 && value <= 3))
+            #expect(abs(value / 0.05 - (value / 0.05).rounded()) < 0.0001)
+        }
+    }
+
+    @Test("A value that is not a number is the default")
+    func notANumber() {
+        #expect(SpaceDockMagnificationScale.normalized(.nan) == SpaceDockMagnificationScale.default)
+        #expect(SpaceDockMagnificationScale.normalized(.infinity) == SpaceDockMagnificationScale.default)
+        #expect(SpaceDockMagnificationScale.normalized(-.infinity) == SpaceDockMagnificationScale.default)
+        #expect(SpaceDockMagnificationScale.default == 2)
+    }
+
+    @Test("The value is shown as Off or like 2.0x")
+    func titles() {
+        #expect(SpaceDockMagnificationScale.title(for: 1) == "Off")
+        #expect(SpaceDockMagnificationScale.title(for: 2) == "2.0x")
+        #expect(SpaceDockMagnificationScale.title(for: 1.5) == "1.5x")
+        #expect(SpaceDockMagnificationScale.title(for: 3) == "3.0x")
+        #expect(!SpaceDockMagnificationScale.isOn(1))
+        #expect(SpaceDockMagnificationScale.isOn(1.1))
+    }
+
+    @Test("A fresh install gets the default and stores nothing")
+    func freshInstall() {
+        let store = TestDefaults(prefix: "rapto.magnification.tests")
+        defer { store.remove() }
+        #expect(SpaceDockMagnificationScale.load(from: store.defaults) == 2)
+        #expect(store.defaults.object(forKey: "spaceBarMagnificationScale") == nil)
+    }
+
+    @Test("The 0.1.8 string setting is converted once and removed", arguments: [
+        ("off", CGFloat(1)), ("small", 1.5), ("medium", 2), ("large", 2.5)
+    ])
+    func migration(level: String, scale: CGFloat) {
+        let store = TestDefaults(prefix: "rapto.magnification.tests")
+        defer { store.remove() }
+        store.defaults.set(level, forKey: "spaceBarMagnification")
+        #expect(SpaceDockMagnificationScale.load(from: store.defaults) == scale)
+        #expect(store.defaults.object(forKey: "spaceBarMagnification") == nil)
+        #expect(store.defaults.double(forKey: "spaceBarMagnificationScale") == Double(scale))
+        // The second launch reads the number
+        #expect(SpaceDockMagnificationScale.load(from: store.defaults) == scale)
+    }
+
+    @Test("An unknown old value is the default, and the old key goes anyway")
+    func migrationOfJunk() {
+        let store = TestDefaults(prefix: "rapto.magnification.tests")
+        defer { store.remove() }
+        store.defaults.set("huge", forKey: "spaceBarMagnification")
+        #expect(SpaceDockMagnificationScale.load(from: store.defaults) == 2)
+        #expect(store.defaults.object(forKey: "spaceBarMagnification") == nil)
+    }
+
+    @Test("The number wins over a leftover old key, which is removed")
+    func numberWins() {
+        let store = TestDefaults(prefix: "rapto.magnification.tests")
+        defer { store.remove() }
+        store.defaults.set(2.75, forKey: "spaceBarMagnificationScale")
+        store.defaults.set("small", forKey: "spaceBarMagnification")
+        #expect(SpaceDockMagnificationScale.load(from: store.defaults) == 2.75)
+        #expect(store.defaults.object(forKey: "spaceBarMagnification") == nil)
+    }
+
+    @Test("A stored number out of range or off the steps is brought into range")
+    func storedNumbersClamp() {
+        let store = TestDefaults(prefix: "rapto.magnification.tests")
+        defer { store.remove() }
+        for (stored, expected) in [(9.0, CGFloat(3)), (-2.0, 1), (0.0, 1), (1.05, 1), (1.62, 1.6)] {
+            store.defaults.set(stored, forKey: "spaceBarMagnificationScale")
+            #expect(SpaceDockMagnificationScale.load(from: store.defaults) == expected)
+        }
+        // Not a number at all
+        store.defaults.set("two", forKey: "spaceBarMagnificationScale")
+        #expect(SpaceDockMagnificationScale.load(from: store.defaults) == 2)
+    }
+
+    @Test("A backup saved by 0.1.8, with the old key, still imports and converts")
+    func oldBackupImports() throws {
+        let source = TestDefaults(prefix: "rapto.magnification.tests")
+        let target = TestDefaults(prefix: "rapto.magnification.tests")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(source.name)
+        defer {
+            source.remove()
+            target.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        source.defaults.set("large", forKey: "spaceBarMagnification")
+        let templates = folder.appendingPathComponent("custom_templates.json")
+        let file = try SettingsBackup.export(from: source.defaults, templatesFile: templates, appVersion: "0.1.8")
+        let archive = try SettingsBackup.read(file)
+        try SettingsBackup.apply(archive, to: target.defaults, templatesFile: templates)
+        #expect(SpaceDockMagnificationScale.load(from: target.defaults) == 2.5)
+        #expect(target.defaults.object(forKey: "spaceBarMagnification") == nil)
+    }
+
+    @Test("The number travels in a backup, and a damaged one is refused")
+    func numberBackup() throws {
+        let source = TestDefaults(prefix: "rapto.magnification.tests")
+        let target = TestDefaults(prefix: "rapto.magnification.tests")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(source.name)
+        defer {
+            source.remove()
+            target.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        source.defaults.set(1.75, forKey: "spaceBarMagnificationScale")
+        let templates = folder.appendingPathComponent("custom_templates.json")
+        let file = try SettingsBackup.export(from: source.defaults, templatesFile: templates, appVersion: "0.2")
+        try SettingsBackup.apply(try SettingsBackup.read(file), to: target.defaults, templatesFile: templates)
+        #expect(SpaceDockMagnificationScale.load(from: target.defaults) == 1.75)
+
+        // An out-of-range number imports and is brought into range when loaded; text is refused
+        let outOfRange = Data(#"{"app":"Rapto","format":1,"settings":{"spaceBarMagnificationScale":42}}"#.utf8)
+        let archive = try SettingsBackup.read(outOfRange)
+        try SettingsBackup.apply(archive, to: target.defaults, templatesFile: templates)
+        #expect(SpaceDockMagnificationScale.load(from: target.defaults) == 3)
+        let text = Data(#"{"app":"Rapto","format":1,"settings":{"spaceBarMagnificationScale":"big"}}"#.utf8)
+        #expect(throws: SettingsBackup.ImportError.self) { try SettingsBackup.read(text) }
+    }
+
+    // MARK: The Space Dock settings page
+
+    @Test("The Space Dock has its own page, right after General")
+    func tabIsVisible() {
+        let tabs = SettingsTab.visible
+        #expect(tabs.contains(.spaceDock))
+        #expect(tabs.first == .general)
+        #expect(tabs.firstIndex(of: .spaceDock) == tabs.firstIndex(of: .general).map { $0 + 1 })
+        #expect(SettingsTab.spaceDock.rawValue == "Space Dock")
+        #expect(SettingsTab.spaceDock.icon == "dock.rectangle")
+    }
+
+    @Test("Every Space Dock setting is found in search and leads to the Space Dock page")
+    func searchLeadsToThePage() {
+        let queries: [(String, String)] = [
+            ("show space dock", "spaceDock.show"),
+            ("visibility", "spaceDock.visibility"),
+            ("preview", "spaceDock.preview"),
+            ("style", "spaceDock.style"),
+            ("dock size", "spaceDock.size"),
+            ("magnification", "spaceDock.magnification"),
+            ("slider", "spaceDock.magnification"),
+            ("other desktops", "spaceDock.otherApps"),
+            ("go with moved window", "spaceDock.goWithMovedWindow")
+        ]
+        for (query, id) in queries {
+            let found = SettingsSearch.filter(query: query).first { $0.id == id }
+            #expect(found != nil, "'\(query)' should find \(id)")
+            #expect(found?.tab == .spaceDock)
+        }
+        // Nothing about the dock is left on General
+        let onGeneral = SettingsSearch.entries.filter { $0.tab == .general }
+        #expect(!onGeneral.contains { $0.id.lowercased().contains("spacedock") || $0.section == "Space Dock" })
+        let dockEntries = SettingsSearch.entries.filter { $0.id.hasPrefix("spaceDock.") }
+        #expect(dockEntries.count >= 8)
+        #expect(dockEntries.allSatisfy { $0.tab == .spaceDock })
     }
 }

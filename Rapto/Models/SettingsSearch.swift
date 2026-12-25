@@ -61,36 +61,68 @@ enum SettingsSearch {
             keywords: ["startup", "autostart", "boot", "login"]
         ),
         SettingsSearchEntry(
-            id: "general.desktopsBar",
-            title: "Desktops Bar",
+            id: "spaceDock.show",
+            title: "Show Space Dock",
             subtitle: "Show your desktops and open apps in the menu bar",
-            section: "Menu Bar",
-            tab: .general,
-            keywords: ["space bar", "spaces", "pill", "notch", "menubar", "auto-hide", "always on"]
+            section: "Show",
+            tab: .spaceDock,
+            keywords: ["desktops bar", "space bar", "spaces", "pill", "notch", "menubar", "dock", "turn off", "hide"]
         ),
         SettingsSearchEntry(
-            id: "general.spaceDockSize",
+            id: "spaceDock.visibility",
+            title: "Space Dock Visibility",
+            subtitle: "In the menu bar when it fits, always, or only when you point at it",
+            section: "Show",
+            tab: .spaceDock,
+            keywords: ["auto-hide", "always on", "on hover", "notch", "menubar", "show dock", "hide dock"]
+        ),
+        SettingsSearchEntry(
+            id: "spaceDock.preview",
+            title: "Space Dock Preview",
+            subtitle: "See the dock with your settings, and point at it to try the magnification",
+            section: "Preview",
+            tab: .spaceDock,
+            keywords: ["dock", "try", "sample", "live", "look"]
+        ),
+        SettingsSearchEntry(
+            id: "spaceDock.style",
+            title: "Space Dock Style",
+            subtitle: "A dark pill, glass like the menu bar, or plain menu bar items",
+            section: "Appearance",
+            tab: .spaceDock,
+            keywords: ["dark", "glass", "plain", "pill", "look", "dock", "theme"]
+        ),
+        SettingsSearchEntry(
+            id: "spaceDock.size",
             title: "Space Dock Size",
             subtitle: "Small, Medium or Large icons in the Space Dock",
-            section: "Space Dock",
-            tab: .general,
+            section: "Appearance",
+            tab: .spaceDock,
             keywords: ["dock size", "icon size", "bigger", "smaller", "space bar", "menu bar"]
         ),
         SettingsSearchEntry(
-            id: "general.spaceDockMagnification",
+            id: "spaceDock.magnification",
             title: "Space Dock Magnification",
-            subtitle: "Icons grow under the pointer like the Apple Dock: off, small, medium or large",
-            section: "Space Dock",
-            tab: .general,
-            keywords: ["magnify", "magnification", "hover", "grow", "bigger icons", "dock", "icons"]
+            subtitle: "Icons grow under the pointer like the Apple Dock: a slider from Off to Large",
+            section: "Appearance",
+            tab: .spaceDock,
+            keywords: ["magnify", "magnification", "hover", "grow", "bigger icons", "dock", "icons", "slider", "zoom"]
         ),
         SettingsSearchEntry(
-            id: "general.spaceDockOtherApps",
+            id: "spaceDock.otherApps",
             title: "Apps on Other Desktops",
             subtitle: "Show the apps of desktops you are not on in the Space Dock, or just their numbers",
-            section: "Space Dock",
-            tab: .general,
+            section: "Behavior",
+            tab: .spaceDock,
             keywords: ["space dock", "other desktops", "icons", "numbers only", "compact", "narrow"]
+        ),
+        SettingsSearchEntry(
+            id: "spaceDock.goWithMovedWindow",
+            title: "Go With Moved Window",
+            subtitle: "Switch to the target desktop when moving a window, or hold Option for the opposite",
+            section: "Behavior",
+            tab: .spaceDock,
+            keywords: ["follow", "move desktop", "option", "space switch", "space dock"]
         ),
         SettingsSearchEntry(
             id: "general.menuBarIcon",
@@ -99,14 +131,6 @@ enum SettingsSearch {
             section: "Menu Bar",
             tab: .general,
             keywords: ["status bar", "tray", "hide icon", "menubar"]
-        ),
-        SettingsSearchEntry(
-            id: "general.goWithMovedWindow",
-            title: "Go With Moved Window",
-            subtitle: "Switch to the target desktop when moving a window, or hold Option for the opposite",
-            section: "Menu Bar",
-            tab: .general,
-            keywords: ["follow", "move desktop", "option", "space switch"]
         ),
         SettingsSearchEntry(
             id: "general.multiMonitor",

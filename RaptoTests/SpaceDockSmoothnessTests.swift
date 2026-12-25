@@ -26,7 +26,7 @@ struct SpaceDockSmoothnessTests {
 
     private func makeHost() -> (SpaceBarController, SpaceDockMagnifier, NSWindow, NSHostingView<SpaceBarView>) {
         let controller = SpaceBarController(isPreview: true)
-        controller.magnification = .medium
+        controller.magnificationScale = 2
         controller.setPreview(displays: [SpaceBarDisplay(id: "Main", spaces: [
             SpaceBarSpace(id: 1, key: "a", number: 1, isCurrent: true, isFullScreen: false, glyphs: glyphs(0..<5, space: 1)),
             SpaceBarSpace(id: 2, key: "b", number: 2, isCurrent: false, isFullScreen: false, glyphs: glyphs(5..<8, space: 2))
