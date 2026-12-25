@@ -628,6 +628,7 @@ final class SpaceBarController: ObservableObject {
     @Published private(set) var crowdedDisplays = Set<String>()
     /// Last measured width occupied by left app menus and right status icons in the menu bar.
     private var measuredMenuBarOccupancy: MenuBarOccupancy?
+    private nonisolated static let menuBarLogger = Logger(subsystem: "app.rapto.mac", category: "MenuBar")
     /// PIDs observed to own right-side menu bar status items (`AXExtrasMenuBar`), for fast (~5 ms) refreshes.
     private var knownMenuBarExtraPIDs = Set<pid_t>()
     private var lastFullMenuBarDiscovery: Date = .distantPast
@@ -5454,6 +5455,11 @@ final class SpaceBarController: ObservableObject {
                     self.lastFullMenuBarDiscovery = Date()
                 }
                 if let occupancy = probe.occupancy, occupancy != self.measuredMenuBarOccupancy {
+                    if occupancy.rightWidth != self.measuredMenuBarOccupancy?.rightWidth {
+                        // Positions only: enough to tell which icon makes a free menu bar look full
+                        let icons = probe.iconFrames.map { "\(Int($0.minX))+\(Int($0.width))" }.joined(separator: " ")
+                        Self.menuBarLogger.notice("Menu bar measured: left=\(Int(occupancy.leftWidth), privacy: .public) right=\(Int(occupancy.rightWidth), privacy: .public) icons=\(icons, privacy: .public)")
+                    }
                     self.measuredMenuBarOccupancy = occupancy
                     self.reevaluateCrowding()
                 }
@@ -5568,7 +5574,7 @@ final class SpaceBarController: ObservableObject {
         screenCGFrames: [CGRect],
         ownRightWidth: CGFloat,
         previousLeftWidth: CGFloat
-    ) -> (occupancy: MenuBarOccupancy?, discoveredExtraPIDs: Set<pid_t>) {
+    ) -> (occupancy: MenuBarOccupancy?, discoveredExtraPIDs: Set<pid_t>, iconFrames: [CGRect]) {
         let accumulator = MenuBarProbeAccumulator()
         if !candidatePIDs.isEmpty {
             DispatchQueue.concurrentPerform(iterations: candidatePIDs.count) { index in
@@ -5636,7 +5642,7 @@ final class SpaceBarController: ObservableObject {
         if leftMenuFrames.isEmpty, previousLeftWidth > 0, let measured = occupancy {
             occupancy = MenuBarOccupancy(leftWidth: previousLeftWidth, rightWidth: measured.rightWidth)
         }
-        return (occupancy, collected.pids)
+        return (occupancy, collected.pids, collected.frames.sorted { $0.minX < $1.minX })
     }
 
     private func updateTimer() {
