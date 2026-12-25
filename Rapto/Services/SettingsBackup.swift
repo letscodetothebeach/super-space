@@ -49,6 +49,7 @@ nonisolated enum SettingsBackup {
         "autoTilingPreferences", "SUEnableAutomaticChecks",
         // Appearance
         "appTheme", "settingsTheme", "showsSpaceBar", "spaceBarPresentation", "spaceBarStyle", "spaceBarMoveFollowsWindow",
+        "spaceBarSize", "spaceBarMagnification", "spaceBarShowsOtherApps",
         "highlightActiveWindow", "highlightColor", "highlightBorderWidth", "disableHighlightInDragSnapMode",
         "focusModeEnabled", "focusModeZone", "focusModeDoubleTapEnabled", "focusModeDoubleTapModifier",
         "floatingDoubleTapEnabled", "floatingDoubleTapModifier",
@@ -72,7 +73,7 @@ nonisolated enum SettingsBackup {
              "groupIndicatorsHidden", "groupIndicatorAutoHide",
              "swapRequiresOption", "moveRequiresShift", "minimizeOthersOnApply", "snapBackEnabled",
              "SUEnableAutomaticChecks",
-             "showsSpaceBar", "spaceBarMoveFollowsWindow",
+             "showsSpaceBar", "spaceBarMoveFollowsWindow", "spaceBarShowsOtherApps",
              "highlightActiveWindow", "disableHighlightInDragSnapMode",
              "focusModeEnabled", "focusModeDoubleTapEnabled", "floatingDoubleTapEnabled":
             return .bool
@@ -83,7 +84,7 @@ nonisolated enum SettingsBackup {
         case "defaultModeForNewSpaces", "defaultTemplateForNewSpaces",
              "groupIndicatorSize", "groupIndicatorPosition", "groupIndicatorOrientation", "groupIndicatorGlass",
              "appTheme", "settingsTheme",
-             "spaceBarPresentation", "spaceBarStyle",
+             "spaceBarPresentation", "spaceBarStyle", "spaceBarSize", "spaceBarMagnification",
              "focusModeDoubleTapModifier", "floatingDoubleTapModifier",
              "hotkeyPresetType", "hotkeyBasePresetType":
             return .string

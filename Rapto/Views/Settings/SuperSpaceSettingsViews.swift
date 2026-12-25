@@ -63,7 +63,20 @@ struct SuperGeneralSettingsView: View {
 
                 Divider()
 
-                SettingsRow("Style") {
+                SettingsRow("Visibility", subtitle: visibilitySubtitle) {
+                    Picker("", selection: $appState.spaceBarPresentation) {
+                        ForEach([SpaceBarPresentation.automatic, .always, .onHover]) { option in
+                            Text(option.title).tag(option)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .frame(width: 130)
+                    .disabled(!appState.showsSpaceBar)
+                }
+
+                Divider()
+
+                SettingsRow("Style", subtitle: styleSubtitle) {
                     Picker("", selection: $appState.spaceBarStyle) {
                         ForEach(SpaceBarStyle.allCases) { style in
                             Text(style.title).tag(style)
@@ -74,7 +87,77 @@ struct SuperGeneralSettingsView: View {
                     .disabled(!appState.showsSpaceBar)
                 }
 
+                Divider()
+
+                SettingsRow("Size", subtitle: "How big the app icons are. Never taller than the menu bar") {
+                    Picker("", selection: $appState.spaceBarSize) {
+                        ForEach(SpaceDockSize.allCases) { size in
+                            Text(size.title).tag(size)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .frame(width: 130)
+                    .disabled(!appState.showsSpaceBar)
+                }
+
+                Divider()
+
+                SettingsRow("Magnification", subtitle: magnificationSubtitle) {
+                    Picker("", selection: $appState.spaceBarMagnification) {
+                        ForEach(SpaceDockMagnificationLevel.allCases) { level in
+                            Text(level.title).tag(level)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .frame(width: 130)
+                    .disabled(!appState.showsSpaceBar)
+                }
+
+                Divider()
+
+                SettingsRow("Apps on Other Desktops", subtitle: appState.spaceBarShowsOtherApps
+                            ? "Every desktop shows its apps"
+                            : "Only the desktop you are on shows its apps. The others show just their number, and still take a dropped app") {
+                    Toggle("", isOn: $appState.spaceBarShowsOtherApps)
+                        .toggleStyle(.neu)
+                        .disabled(!appState.showsSpaceBar)
+                }
+
+                Divider()
+
+                SettingsRow("Go With Moved Window", subtitle: appState.spaceBarMoveFollowsWindow
+                            ? "Moving a window to another desktop takes you there. When dragging, hold Option to stay"
+                            : "Moving a window to another desktop keeps you here. When dragging, hold Option to go there") {
+                    Toggle("", isOn: $appState.spaceBarMoveFollowsWindow)
+                        .toggleStyle(.neu)
+                        .disabled(!appState.showsSpaceBar)
+                }
             }
+        }
+    }
+
+    private var visibilitySubtitle: String {
+        switch appState.spaceBarPresentation {
+        case .automatic: return "In the menu bar when it fits. Hidden until you point at it on notched screens or when the bar is full"
+        case .always: return "Always in the menu bar. Below it on screens with a notch"
+        case .onHover: return "Hidden until you point at the free part of the menu bar (or the notch)"
+        }
+    }
+
+    private var styleSubtitle: String {
+        switch appState.spaceBarStyle {
+        case .dark: return "A dark pill on any wallpaper"
+        case .glass: return "A glass pill, light or dark like the menu bar"
+        case .plain: return "No pill. The desktops look like menu bar items"
+        }
+    }
+
+    private var magnificationSubtitle: String {
+        switch appState.spaceBarMagnification {
+        case .off: return "Icons keep their size. Hover one to see its tooltip"
+        case .small: return "Icons grow to 1.5 times under the pointer, and show their name"
+        case .medium: return "Icons grow to 2 times under the pointer, and show their name"
+        case .large: return "Icons grow to 2.5 times under the pointer, and show their name"
         }
     }
 }

@@ -188,4 +188,23 @@ struct SpaceDockMagnificationTests {
         #expect(SpaceDockMagnificationLevel.medium.maxScale == 2)
         #expect(SpaceDockMagnificationLevel.large.maxScale == 2.5)
     }
+
+    @Test("The new Space Dock settings are backed up with the right kind of value")
+    func backupKnowsTheSettings() {
+        #expect(SettingsBackup.settingKeys.contains("spaceBarSize"))
+        #expect(SettingsBackup.settingKeys.contains("spaceBarMagnification"))
+        #expect(SettingsBackup.settingKeys.contains("spaceBarShowsOtherApps"))
+        #expect(SettingsBackup.expectedValueKind(forKey: "spaceBarSize") == .string)
+        #expect(SettingsBackup.expectedValueKind(forKey: "spaceBarMagnification") == .string)
+        #expect(SettingsBackup.expectedValueKind(forKey: "spaceBarShowsOtherApps") == .bool)
+    }
+
+    @Test("Settings search finds the Space Dock rows")
+    func searchFindsTheRows() {
+        #expect(SettingsSearch.filter(query: "magnification").contains { $0.id == "general.spaceDockMagnification" })
+        #expect(SettingsSearch.filter(query: "magnify").contains { $0.id == "general.spaceDockMagnification" })
+        #expect(SettingsSearch.filter(query: "dock size").contains { $0.id == "general.spaceDockSize" })
+        #expect(SettingsSearch.filter(query: "other desktops").contains { $0.id == "general.spaceDockOtherApps" })
+        #expect(SettingsSearch.filter(query: "numbers only").contains { $0.id == "general.spaceDockOtherApps" })
+    }
 }

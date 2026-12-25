@@ -179,6 +179,9 @@ nonisolated struct SpaceDockMagnification: Equatable, Sendable {
         return best
     }
 
+    /// Gap between two icon cells; with the icon it makes the pitch.
+    static let cellGap: CGFloat = 4
+
     // MARK: Panel room
 
     /// Points added on each side of the panel while it is magnified; even, so the pill stays put.

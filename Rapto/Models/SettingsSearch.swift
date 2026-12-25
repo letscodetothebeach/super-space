@@ -69,6 +69,30 @@ enum SettingsSearch {
             keywords: ["space bar", "spaces", "pill", "notch", "menubar", "auto-hide", "always on"]
         ),
         SettingsSearchEntry(
+            id: "general.spaceDockSize",
+            title: "Space Dock Size",
+            subtitle: "Small, Medium or Large icons in the Space Dock",
+            section: "Space Dock",
+            tab: .general,
+            keywords: ["dock size", "icon size", "bigger", "smaller", "space bar", "menu bar"]
+        ),
+        SettingsSearchEntry(
+            id: "general.spaceDockMagnification",
+            title: "Space Dock Magnification",
+            subtitle: "Icons grow under the pointer like the Apple Dock: off, small, medium or large",
+            section: "Space Dock",
+            tab: .general,
+            keywords: ["magnify", "magnification", "hover", "grow", "bigger icons", "dock", "icons"]
+        ),
+        SettingsSearchEntry(
+            id: "general.spaceDockOtherApps",
+            title: "Apps on Other Desktops",
+            subtitle: "Show the apps of desktops you are not on in the Space Dock, or just their numbers",
+            section: "Space Dock",
+            tab: .general,
+            keywords: ["space dock", "other desktops", "icons", "numbers only", "compact", "narrow"]
+        ),
+        SettingsSearchEntry(
             id: "general.menuBarIcon",
             title: "Menu Bar Icon",
             subtitle: "Show the Super Space icon alongside the Desktops Bar",

@@ -1111,6 +1111,39 @@ class AppState: ObservableObject {
         }
     }
 
+    /// Size of the icons in the Space Dock.
+    @Published var spaceBarSize: SpaceDockSize = .default {
+        didSet {
+            guard spaceBarSize != oldValue else { return }
+            if startsServices {
+                UserDefaults.standard.set(spaceBarSize.rawValue, forKey: "spaceBarSize")
+            }
+            spaceBarController.dockSize = spaceBarSize
+        }
+    }
+
+    /// How far the Space Dock's icons grow under the pointer.
+    @Published var spaceBarMagnification: SpaceDockMagnificationLevel = .default {
+        didSet {
+            guard spaceBarMagnification != oldValue else { return }
+            if startsServices {
+                UserDefaults.standard.set(spaceBarMagnification.rawValue, forKey: "spaceBarMagnification")
+            }
+            spaceBarController.magnification = spaceBarMagnification
+        }
+    }
+
+    /// Whether the Space Dock shows the apps of desktops the user is not on. Off leaves just the number.
+    @Published var spaceBarShowsOtherApps: Bool = true {
+        didSet {
+            guard spaceBarShowsOtherApps != oldValue else { return }
+            if startsServices {
+                UserDefaults.standard.set(spaceBarShowsOtherApps, forKey: "spaceBarShowsOtherApps")
+            }
+            spaceBarController.showsOtherApps = spaceBarShowsOtherApps
+        }
+    }
+
     /// Whether moving a window from the desktops bar takes the user to its new desktop.
     /// Holding Option on drop does the opposite.
     @Published var spaceBarMoveFollowsWindow: Bool = false {
@@ -1840,6 +1873,12 @@ class AppState: ObservableObject {
             spaceBarStyle = style
         }
         spaceBarController.style = spaceBarStyle
+        spaceBarSize = SpaceDockSize(storedValue: defaults.string(forKey: "spaceBarSize"))
+        spaceBarController.dockSize = spaceBarSize
+        spaceBarMagnification = SpaceDockMagnificationLevel(storedValue: defaults.string(forKey: "spaceBarMagnification"))
+        spaceBarController.magnification = spaceBarMagnification
+        spaceBarShowsOtherApps = defaults.object(forKey: "spaceBarShowsOtherApps") as? Bool ?? true
+        spaceBarController.showsOtherApps = spaceBarShowsOtherApps
 
         spaceConfigurations = SpaceConfigurationStorage.load(from: layoutManager.storageDefaults)
         logger.info("Loaded \(self.spaceConfigurations.count) legacy space configurations")

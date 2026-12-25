@@ -485,7 +485,9 @@ enum SpaceBarStyle: String, CaseIterable, Identifiable {
 @MainActor
 final class SpaceBarController: ObservableObject {
 
-    @Published private(set) var displays: [SpaceBarDisplay] = []
+    @Published private(set) var displays: [SpaceBarDisplay] = [] {
+        didSet { invalidateMagnifiers() }
+    }
     /// Whether macOS Accessibility permission is currently granted; when false, the bar shows a warning icon.
     @Published var hasAccessibilityPermission = true
     var onAccessibilityWarningClicked: (() -> Void)?
@@ -506,6 +508,28 @@ final class SpaceBarController: ObservableObject {
         didSet {
             guard style != oldValue else { return }
             applyStyle()
+        }
+    }
+    /// Size of the icons in the dock
+    @Published var dockSize: SpaceDockSize = .default {
+        didSet {
+            guard dockSize != oldValue else { return }
+            collapseMagnifiers()
+            if started { layoutPanels() }
+        }
+    }
+    /// How far the icons grow under the pointer
+    @Published var magnification: SpaceDockMagnificationLevel = .default {
+        didSet {
+            guard magnification != oldValue else { return }
+            collapseMagnifiers()
+        }
+    }
+    /// Whether the apps of desktops the user is not on are shown, or just their numbers
+    @Published var showsOtherApps = true {
+        didSet {
+            guard showsOtherApps != oldValue else { return }
+            collapseMagnifiers()
         }
     }
     /// Whether the menu bar draws light text. macOS picks that from the wallpaper behind the bar
@@ -740,6 +764,14 @@ final class SpaceBarController: ObservableObject {
     }()
 
     private var panels: [String: NSPanel] = [:]
+    /// Hover magnification of each dock
+    private var magnifiers: [String: SpaceDockMagnifier] = [:]
+    /// The panel's size and frame without the room the magnification adds. Crowding, hints and the
+    /// hover rules go by these, never by the enlarged panel.
+    private var restSizes: [String: CGSize] = [:]
+    private var restFrames: [String: CGRect] = [:]
+    /// The pill in its panel, in the coordinate space of the dock view
+    private var pillFrames: [String: CGRect] = [:]
     /// Screen of each display with a pill, kept from the last layout for the pointer handler
     private var screensByDisplay: [String: NSScreen] = [:]
     private var observers: [NSObjectProtocol] = []
@@ -812,7 +844,13 @@ final class SpaceBarController: ObservableObject {
         guard let screen = screensByDisplay[displayID] ?? screen(forDisplayID: displayID) else { return 16 }
         // A hidden menu bar reports no height, so the status bar thickness stands in
         let height = max(menuBarHeight(of: screen), NSStatusBar.system.thickness)
-        return min(max((height * 0.6).rounded(), 16), 20)
+        return dockSize.iconSize(menuBarHeight: height)
+    }
+
+    /// Only the opaque dark pill casts a shadow, and not while the panel is enlarged: the shadow
+    /// would trace the whole transparent area.
+    private func wantsShadow(displayID: String) -> Bool {
+        look(displayID: displayID) == .dark && !(magnifiers[displayID]?.isExpanded ?? false)
     }
 
     private func applyStyle() {
@@ -820,7 +858,7 @@ final class SpaceBarController: ObservableObject {
         readMenuBarAppearance()
         for (displayID, panel) in panels {
             // A window shadow traces whatever is drawn, so only the opaque pill may have one
-            panel.hasShadow = look(displayID: displayID) == .dark
+            panel.hasShadow = wantsShadow(displayID: displayID)
             panel.invalidateShadow()
         }
     }
@@ -869,6 +907,7 @@ final class SpaceBarController: ObservableObject {
         guard paused != isPaused else { return }
         isPaused = paused
         if paused {
+            collapseMagnifiers()
             endGlyphDrag()
             cancelDirectMove()
             abortActiveMove()
@@ -1950,7 +1989,7 @@ final class SpaceBarController: ObservableObject {
     /// Frame of the visible Desktops Bar on `screen`, or top-center of `screen` when hidden.
     func barAnchor(on screen: NSScreen) -> NSRect {
         let bar = panels.first { $0.value.isVisible && $0.value.screen == screen }
-        return bar?.value.frame ?? NSRect(x: screen.visibleFrame.midX, y: screen.visibleFrame.maxY, width: 0, height: 0)
+        return bar.flatMap { restFrames[$0.key] ?? $0.value.frame } ?? NSRect(x: screen.visibleFrame.midX, y: screen.visibleFrame.maxY, width: 0, height: 0)
     }
 
     /// Visual style for hints shown on `screen`, matching its Desktops Bar.
@@ -1998,10 +2037,15 @@ final class SpaceBarController: ObservableObject {
     }
 
     func endGlyphDrag() {
+        let wasDragging = activeGlyphDrag != nil
         activeGlyphDrag = nil
         lastRenderedDragHintContent = nil
         removeDragHintMonitors()
         dragHint.hide()
+        if wasDragging {
+            // The icons were held still during the drag: follow the pointer again, or collapse
+            for displayID in magnifiers.keys { pointerMoved(displayID: displayID) }
+        }
     }
 
     private func refreshDragHint() {
@@ -2038,7 +2082,7 @@ final class SpaceBarController: ObservableObject {
         )
         guard content != lastRenderedDragHintContent else { return }
         guard let screen = screensByDisplay[active.displayID] ?? screen(forDisplayID: active.displayID) else { return }
-        let anchor = panels[active.displayID]?.frame ?? barAnchor(on: screen)
+        let anchor = restFrames[active.displayID] ?? panels[active.displayID]?.frame ?? barAnchor(on: screen)
         lastRenderedDragHintContent = content
         dragHint.show(
             content,
@@ -2104,7 +2148,7 @@ final class SpaceBarController: ObservableObject {
         hint.show(
             "\(appName) is shown on all desktops, so it cannot be moved to one. "
                 + "If it's assigned to All Desktops in the Dock, right-click \(appName) there and choose Options → Assign To → None.",
-            below: panel.frame, on: screen, look: hintLook(displayID: displayID)
+            below: restFrames[displayID] ?? panel.frame, on: screen, look: hintLook(displayID: displayID)
         )
     }
 
@@ -4328,8 +4372,117 @@ final class SpaceBarController: ObservableObject {
         return nil
     }
 
+    // MARK: - Magnification
+
+    func magnifier(for displayID: String) -> SpaceDockMagnifier {
+        if let existing = magnifiers[displayID] { return existing }
+        let magnifier = SpaceDockMagnifier()
+        magnifier.onExpansionChange = { [weak self] _ in
+            self?.panelExpansionChanged(displayID: displayID)
+        }
+        magnifiers[displayID] = magnifier
+        return magnifier
+    }
+
+    func updatePillFrame(_ frame: CGRect, for displayID: String) {
+        pillFrames[displayID] = frame
+    }
+
+    private func restSize(of panel: NSPanel, displayID: String) -> CGSize {
+        restSizes[displayID] ?? panel.frame.size
+    }
+
+    /// The panel grows or shrinks around the pill: re-place it, and give the shadow back or take it away.
+    private func panelExpansionChanged(displayID: String) {
+        guard let panel = panels[displayID],
+              let screen = screensByDisplay[displayID] ?? screen(forDisplayID: displayID) else { return }
+        place(panel, on: screen, size: restSize(of: panel, displayID: displayID), displayID: displayID)
+        let shadow = wantsShadow(displayID: displayID)
+        if panel.hasShadow != shadow {
+            panel.hasShadow = shadow
+            panel.invalidateShadow()
+        }
+    }
+
+    private func collapseMagnifiers() {
+        for magnifier in magnifiers.values { magnifier.collapseNow() }
+    }
+
+    /// Icons that come, go or change while magnified: collapse, and capture the new ones on the next move.
+    private func invalidateMagnifiers() {
+        for (displayID, magnifier) in magnifiers where magnifier.isActive {
+            if !magnifier.matches(keys: visibleGlyphKeys(displayID: displayID)) {
+                magnifier.collapseNow()
+            }
+        }
+    }
+
+    private func visibleGlyphKeys(displayID: String) -> Set<SpaceBarGlyphKey> {
+        var keys = Set<SpaceBarGlyphKey>()
+        for space in displays.first(where: { $0.id == displayID })?.spaces ?? [] {
+            guard space.isFullScreen || space.isCurrent || showsOtherApps else { continue }
+            for glyph in space.glyphs { keys.insert(SpaceBarGlyphKey(spaceID: space.id, pid: glyph.pid)) }
+        }
+        return keys
+    }
+
+    /// The pointer moved over the dock's panel, or left it. The icons are held still during a drag
+    /// and while a menu is open.
+    func pointerMoved(displayID: String) {
+        guard let panel = panels[displayID], let magnifier = magnifiers[displayID] else { return }
+        guard magnification.isOn, !isPaused, panel.isVisible, !panel.ignoresMouseEvents, panel.alphaValue > 0.01 else {
+            magnifier.collapseNow()
+            return
+        }
+        guard activeGlyphDrag == nil, !isShowingMenu else { return }
+        let mouse = NSEvent.mouseLocation
+        let frame = panel.frame
+        if !magnifier.isActive {
+            guard frame.contains(mouse), magnifier.canBegin, !isMovingWindow,
+                  let frames = glyphFrames[displayID], !frames.isEmpty,
+                  Set(frames.keys) == visibleGlyphKeys(displayID: displayID) else { return }
+            // The panel is the pill now, so the icons' frames are at rest
+            let pairs = frames.map { (key: $0.key, center: $0.value.midX - frame.width / 2) }
+            let iconSize = iconSize(displayID: displayID)
+            magnifier.begin(
+                keys: pairs.map(\.key),
+                restCenters: pairs.map(\.center),
+                iconSize: iconSize,
+                pitch: iconSize + SpaceDockMagnification.cellGap,
+                maxScale: magnification.maxScale,
+                pointer: mouse.x - frame.midX
+            )
+            return
+        }
+        // In the dock view's coordinates: origin top left of the panel
+        let point = CGPoint(x: mouse.x - frame.minX, y: frame.maxY - mouse.y)
+        let pill = pillFrames[displayID] ?? CGRect(origin: .zero, size: frame.size)
+        let icons = Array((glyphFrames[displayID] ?? [:]).values)
+        if SpaceDockMagnification.keepsMagnification(at: point, pill: pill, icons: icons) {
+            magnifier.move(to: mouse.x - frame.midX)
+            magnifier.fadeIn()
+        } else {
+            magnifier.fadeOut()
+        }
+    }
+
+    /// Run on every refresh: a missed exit event must never leave an enlarged, click-blocking panel behind.
+    private func validateMagnifiers() {
+        for (displayID, magnifier) in magnifiers where magnifier.isActive {
+            guard let panel = panels[displayID], magnification.isOn, !isPaused, panel.isVisible else {
+                magnifier.collapseNow()
+                continue
+            }
+            guard activeGlyphDrag == nil, !isShowingMenu else { continue }
+            if !panel.frame.contains(NSEvent.mouseLocation) {
+                magnifier.fadeOut()
+            }
+        }
+    }
+
     func updateSize(_ size: CGSize, for displayID: String) {
         guard size.width > 1, size.height > 1, let panel = panels[displayID] else { return }
+        restSizes[displayID] = size
         guard let screen = screen(forDisplayID: displayID) else { return }
         let wasCrowded = crowdedDisplays.contains(displayID)
         let nowCrowded = Self.isCrowdedInMenuBar(
@@ -4344,7 +4497,7 @@ final class SpaceBarController: ObservableObject {
             } else {
                 crowdedDisplays.remove(displayID)
             }
-            panel.hasShadow = look(displayID: displayID) == .dark
+            panel.hasShadow = wantsShadow(displayID: displayID)
             panel.invalidateShadow()
             place(panel, on: screen, size: size, displayID: displayID)
             applyPresentation(to: panel, displayID: displayID, on: screen)
@@ -5096,6 +5249,7 @@ final class SpaceBarController: ObservableObject {
                 return
             }
             self.revealed.remove(displayID)
+            self.magnifiers[displayID]?.collapseNow()
             self.hidingDisplays.insert(displayID)
             let token = (self.hideAnimationTokens[displayID] ?? 0) &+ 1
             self.hideAnimationTokens[displayID] = token
@@ -5148,6 +5302,7 @@ final class SpaceBarController: ObservableObject {
             isHiding: hidingDisplays.contains(displayID)
         ) {
         case .hideImmediately:
+            magnifiers[displayID]?.collapseNow()
             panel.alphaValue = 0
         case .showImmediately:
             panel.alphaValue = 1
@@ -5171,6 +5326,7 @@ final class SpaceBarController: ObservableObject {
         }
         noteCurrentSpaces()
         layoutPanels()
+        validateMagnifiers()
         if presentation != .always, Date().timeIntervalSince(lastFullMenuBarDiscovery) > 30 {
             scheduleMenuBarScan(fullDiscovery: true, delay: 0)
         }
@@ -5204,6 +5360,7 @@ final class SpaceBarController: ObservableObject {
             }
         } else {
             endGlyphDrag()
+            collapseMagnifiers()
             cancelHoverAnimations()
             menuBarScanWork?.cancel()
             menuBarScanWork = nil
@@ -5330,7 +5487,7 @@ final class SpaceBarController: ObservableObject {
             guard let screen = screensByDisplay[displayID] ?? screen(forDisplayID: displayID) else { continue }
             let wasCrowded = crowdedDisplays.contains(displayID)
             let nowCrowded = Self.isCrowdedInMenuBar(
-                panelWidth: panel.frame.width,
+                panelWidth: restSize(of: panel, displayID: displayID).width,
                 screenWidth: screen.frame.width,
                 wasCrowded: wasCrowded,
                 occupancy: measuredMenuBarOccupancy
@@ -5342,10 +5499,10 @@ final class SpaceBarController: ObservableObject {
                 } else {
                     crowdedDisplays.remove(displayID)
                 }
-                panel.hasShadow = look(displayID: displayID) == .dark
+                panel.hasShadow = wantsShadow(displayID: displayID)
                 panel.invalidateShadow()
             }
-            place(panel, on: screen, size: panel.frame.size, displayID: displayID)
+            place(panel, on: screen, size: restSize(of: panel, displayID: displayID), displayID: displayID)
             guard nowCrowded != wasCrowded else { continue }
             applyPresentation(to: panel, displayID: displayID, on: screen)
             if nowCrowded, presentation == .automatic, !hasNotch(screen), !fullscreenDisplays.contains(displayID) {
@@ -5958,7 +6115,7 @@ final class SpaceBarController: ObservableObject {
             }
             let wasCrowded = crowdedDisplays.contains(displayID)
             let nowCrowded = Self.isCrowdedInMenuBar(
-                panelWidth: panel.frame.width,
+                panelWidth: restSize(of: panel, displayID: displayID).width,
                 screenWidth: screen.frame.width,
                 wasCrowded: wasCrowded,
                 occupancy: measuredMenuBarOccupancy
@@ -5974,13 +6131,13 @@ final class SpaceBarController: ObservableObject {
             if isHoverOnly(screen, displayID: displayID) {
                 needsPointer = true
             }
-            let shouldHaveShadow = look(displayID: displayID) == .dark
+            let shouldHaveShadow = wantsShadow(displayID: displayID)
             if panel.hasShadow != shouldHaveShadow {
                 panel.hasShadow = shouldHaveShadow
                 panel.invalidateShadow()
             }
             let wasVisible = panel.isVisible
-            place(panel, on: screen, size: panel.frame.size, displayID: displayID)
+            place(panel, on: screen, size: restSize(of: panel, displayID: displayID), displayID: displayID)
             applyPresentation(to: panel, displayID: displayID, on: screen)
             if !wasVisible {
                 panel.orderFrontRegardless()
@@ -5998,6 +6155,11 @@ final class SpaceBarController: ObservableObject {
             hideAnimationTokens[displayID] = nil
             panels[displayID]?.orderOut(nil)
             panels[displayID] = nil
+            magnifiers[displayID]?.collapseNow()
+            magnifiers[displayID] = nil
+            restSizes[displayID] = nil
+            restFrames[displayID] = nil
+            pillFrames[displayID] = nil
         }
         for displayID in screensByDisplay.keys where !seen.contains(displayID) {
             screensByDisplay[displayID] = nil
@@ -6018,7 +6180,7 @@ final class SpaceBarController: ObservableObject {
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = look(displayID: displayID) == .dark
+        panel.hasShadow = wantsShadow(displayID: displayID)
         panel.hidesOnDeactivate = false
         panel.becomesKeyOnlyIfNeeded = false
         panel.animationBehavior = .none
@@ -6081,7 +6243,7 @@ final class SpaceBarController: ObservableObject {
 
     private func place(_ panel: NSPanel, on screen: NSScreen, size: CGSize, displayID: String) {
         let below = placesBelowMenuBar(screen, displayID: displayID)
-        let frame = Self.panelFrame(
+        let restFrame = Self.panelFrame(
             size: size,
             screenFrame: screen.frame,
             visibleFrame: screen.visibleFrame,
@@ -6091,6 +6253,18 @@ final class SpaceBarController: ObservableObject {
                 ? nil
                 : Self.freeMenuBarStretch(screenFrame: screen.frame, occupancy: measuredMenuBarOccupancy)
         )
+        restFrames[displayID] = restFrame
+        var frame = restFrame
+        if magnifiers[displayID]?.isExpanded == true {
+            frame = SpaceDockMagnification.expandedFrame(
+                rest: frame,
+                horizontal: SpaceDockMagnification.horizontalRoom,
+                below: SpaceDockMagnification.verticalRoom(
+                    iconSize: iconSize(displayID: displayID),
+                    maxScale: magnification.maxScale
+                )
+            )
+        }
         let current = panel.frame
         guard Self.shouldUpdatePanelFrame(current: current, target: frame) else { return }
         let sizeChanged = abs(current.width - frame.width) > 0.5 || abs(current.height - frame.height) > 0.5
